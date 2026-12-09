@@ -24,16 +24,37 @@
   .leaflet-popup-content { font-size:13px; margin:10px 12px; }
   .leaflet-popup-content img { width:100%; border-radius:6px; margin-top:6px; }
   .leaflet-popup-content b { font-size:14px; }
-  @media (max-width:600px) { .panel { width:auto; right:12px; max-height:40%; } }
+  .panel h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--suave); margin:12px 0 4px; }
+  .base { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .base button { font:inherit; font-size:12px; padding:7px 4px; border:1px solid #cfc9bc; border-radius:8px; background:#fff; cursor:pointer; }
+  .base button.on { background:var(--verde); border-color:var(--verde); color:#fff; font-weight:600; }
+  .todo { font-size:11px; color:var(--verde); background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; }
+  #plegar { display:none; }
+  @media (max-width:600px) {
+    .panel { width:auto; right:12px; max-height:55%; padding:10px 14px; }
+    .panel h1 { font-size:16px; } .panel h1 br { display:none; }
+    #plegar { display:block; position:absolute; top:8px; right:10px; font:inherit; font-size:12px; font-weight:600;
+              border:1px solid #cfc9bc; border-radius:8px; background:#fff; padding:6px 10px; }
+    .panel.cerrado { max-height:none; } .panel.cerrado .cuerpo { display:none; }
+    .capa { padding:7px 0; font-size:14px; } .capa input { width:18px; height:18px; }
+  }
 </style>
 </head>
 <body>
 <div id="mapa"></div>
-<div class="panel">
-  <h1>CALIDAD<br><span>URBANA</span></h1>
-  <p>Puntos verificados del mapeo ciudadano. Toca un punto para ver el detalle.</p>
-  <div id="capas"></div>
-  <div class="pie" id="pie"></div>
+<div class="panel" id="panel">
+  <h1>CALIDAD<br> <span>URBANA</span></h1>
+  <button id="plegar" type="button">Capas</button>
+  <div class="cuerpo">
+    <p>Puntos verificados del mapeo ciudadano. Toca un punto para ver el detalle.</p>
+    <h2>Mapa base</h2>
+    <div class="base" id="bases"></div>
+    <h2>Categorías <button class="todo" id="todas" type="button">todas / ninguna</button></h2>
+    <div id="capas"></div>
+    <h2>Análisis</h2>
+    <div id="analisis"></div>
+    <div class="pie" id="pie"></div>
+  </div>
 </div>
 <script>
 const COLORES = {
@@ -51,8 +72,42 @@ const ETIQ = { estado_campo:"Estado (en campo)", estado:"Estado", leaf_type:"Tip
 
 const mapa = L.map("mapa", { zoomControl:false }).setView([14.6349, -90.5069], 13);
 L.control.zoom({ position:"bottomright" }).addTo(mapa);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }).addTo(mapa);
+const BASES = {
+  "Calles": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { maxZoom:19, attribution:"&copy; colaboradores de OpenStreetMap" }),
+  "Claro": L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    { maxZoom:20, subdomains:"abcd", attribution:"&copy; OpenStreetMap &copy; CARTO" }),
+  "Satélite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom:19, attribution:"Imágenes &copy; Esri, Maxar, Earthstar Geographics" }),
+  "Relieve": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    { maxZoom:17, attribution:"&copy; OpenStreetMap, SRTM &copy; OpenTopoMap (CC-BY-SA)" })
+};
+let baseActual = BASES["Calles"].addTo(mapa);
+const cajaBases = document.getElementById("bases");
+for (const [nombre, capa] of Object.entries(BASES)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = nombre; if (capa === baseActual) b.className = "on";
+  b.onclick = () => { mapa.removeLayer(baseActual); baseActual = capa.addTo(mapa); capa.bringToBack();
+    cajaBases.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  cajaBases.appendChild(b);
+}
+function filaAnalisis(nombre, capa, color) {
+  const fila = document.createElement("label");
+  fila.className = "capa";
+  fila.innerHTML = `<input type="checkbox"><span class="punto" style="background:${color};border-radius:3px"></span>${nombre}`;
+  fila.querySelector("input").addEventListener("change", e => e.target.checked ? capa.addTo(mapa) : mapa.removeLayer(capa));
+  document.getElementById("analisis").appendChild(fila);
+}
+filaAnalisis("Sombreado de relieve", L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom:19, opacity:.45, attribution:"Relieve &copy; Esri" }), "#9c8f78");
+fetch("data/rutas.geojson").then(r => r.ok ? r.json() : null).then(g => {
+  if (g && g.features && g.features.length)
+    filaAnalisis("Rutas de bus (OSM)", L.geoJSON(g, { style:{ color:"#444", weight:2, opacity:.6 },
+      onEachFeature:(f, l) => l.bindTooltip("Ruta " + esc(f.properties.ref || "")) }), "#444");
+}).catch(() => {});
+document.getElementById("plegar").onclick = () => document.getElementById("panel").classList.toggle("cerrado");
+if (matchMedia("(max-width:600px)").matches) document.getElementById("panel").classList.add("cerrado");
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -76,6 +131,10 @@ Promise.all([
     (grupos[c] ||= []).push(f);
   }
   const todos = L.featureGroup().addTo(mapa);
+  document.getElementById("todas").onclick = () => {
+    const cajas = [...document.querySelectorAll("#capas input")], prender = cajas.some(c => !c.checked);
+    cajas.forEach(c => { if (c.checked !== prender) { c.checked = prender; c.dispatchEvent(new Event("change")); } });
+  };
   const cont = document.getElementById("capas");
   Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length).forEach(c => {
     const capa = L.geoJSON({ type:"FeatureCollection", features:grupos[c] }, {
