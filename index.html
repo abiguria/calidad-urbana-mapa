@@ -2,41 +2,89 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Calidad Urbana · Mapa</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  :root { --verde:#1f6b4e; --tinta:#161817; --fondo:#f6f3ec; --suave:#5c645f; }
+  :root { --verde:#1f6b4e; --tinta:#161817; --fondo:#f6f3ec; --suave:#5c645f; --borde:#d9d3c6; --boton:#fff;
+          --sombra:0 2px 12px rgba(0,0,0,.18); --borde-punto:#fff; --mapa:#e8e4da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --verde:#5cc79a; --tinta:#ecebe6; --fondo:#1c1f1e; --suave:#a3aaa5; --borde:#3a403d; --boton:#262a28;
+            --sombra:0 2px 14px rgba(0,0,0,.6); --borde-punto:#111; --mapa:#151716; }
+  }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tinta); }
-  #mapa { position:absolute; inset:0; }
-  .panel { position:absolute; z-index:1000; top:12px; left:12px; width:270px; max-height:calc(100% - 24px); overflow:auto;
-           background:var(--fondo); border-radius:12px; padding:14px 16px; box-shadow:0 2px 12px rgba(0,0,0,.18); }
+  html, body { margin:0; height:100%; background:var(--mapa); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tinta); }
+  #mapa { position:absolute; inset:0; background:var(--mapa); }
+  .panel { position:absolute; z-index:1000; top:12px; left:12px; width:280px; max-height:calc(100% - 24px); overflow:auto;
+           background:var(--fondo); color:var(--tinta); border-radius:12px; padding:14px 16px; box-shadow:var(--sombra); }
   .panel h1 { margin:0; font-size:20px; font-weight:900; letter-spacing:.02em; line-height:1.05; }
   .panel h1 span { color:var(--verde); }
-  .panel p { margin:6px 0 10px; font-size:12px; color:var(--suave); }
-  .capa { display:flex; align-items:center; gap:8px; font-size:13px; padding:3px 0; cursor:pointer; user-select:none; }
-  .capa input { margin:0; }
-  .punto { width:12px; height:12px; border-radius:50%; flex:none; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.25); }
+  .panel p { margin:6px 0 4px; font-size:12px; color:var(--suave); }
+  details { border-top:1px solid var(--borde); margin-top:10px; padding-top:8px; }
+  summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700;
+            text-transform:uppercase; letter-spacing:.08em; color:var(--suave); padding:4px 0; user-select:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:"›"; margin-left:auto; font-size:16px; transition:transform .15s; }
+  details[open] > summary::after { transform:rotate(90deg); }
+  .base { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
+  .base button, .todo, #plegar { font:inherit; font-size:12px; padding:7px 4px; border:1px solid var(--borde); border-radius:8px;
+           background:var(--boton); color:var(--tinta); cursor:pointer; }
+  .base button.on { background:var(--verde); border-color:var(--verde); color:#fff; font-weight:600; }
+  @media (prefers-color-scheme: dark) { .base button.on { color:#0d1a14; } }
+  .todo { margin:4px 0 2px; padding:4px 8px; font-size:11px; }
+  .capa { display:flex; align-items:center; gap:8px; font-size:13px; padding:4px 0; cursor:pointer; user-select:none; }
+  .capa input { margin:0; accent-color:var(--verde); }
+  .capa small { display:block; color:var(--suave); font-size:11px; }
+  .punto { width:12px; height:12px; border-radius:50%; flex:none; border:2px solid var(--borde-punto); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
   .n { margin-left:auto; color:var(--suave); font-variant-numeric:tabular-nums; }
+  .vacio { font-size:12px; color:var(--suave); padding:4px 0; }
   .pie { margin-top:10px; font-size:11px; color:var(--suave); }
   .leaflet-popup-content { font-size:13px; margin:10px 12px; }
   .leaflet-popup-content img { width:100%; border-radius:6px; margin-top:6px; }
   .leaflet-popup-content b { font-size:14px; }
-  .panel h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--suave); margin:12px 0 4px; }
-  .base { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-  .base button { font:inherit; font-size:12px; padding:7px 4px; border:1px solid #cfc9bc; border-radius:8px; background:#fff; cursor:pointer; }
-  .base button.on { background:var(--verde); border-color:var(--verde); color:#fff; font-weight:600; }
-  .todo { font-size:11px; color:var(--verde); background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:var(--fondo); color:var(--tinta); }
+  .leaflet-bar a, .leaflet-bar a:hover { background:var(--boton); color:var(--tinta); border-color:var(--borde); }
+  .leaflet-control-attribution { background:color-mix(in srgb, var(--fondo) 80%, transparent) !important; color:var(--suave); }
+  .leaflet-control-attribution a { color:var(--verde); }
   #plegar { display:none; }
+  .nav { display:flex; flex-direction:column; gap:8px; }
+  .nav button { width:48px; height:48px; border-radius:12px; border:1px solid var(--borde); background:var(--fondo); color:var(--tinta);
+                box-shadow:var(--sombra); font:600 24px/1 system-ui, sans-serif; cursor:pointer; display:grid; place-items:center; padding:0; }
+  .nav button:active { transform:scale(.95); }
+  .nav button svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:2.2; stroke-linecap:round; }
+  .nav .sep { height:4px; }
+  .clima { background:var(--fondo); color:var(--tinta); border:1px solid var(--borde); border-radius:8px; padding:2px 6px;
+           font:600 11px/1.2 system-ui, sans-serif; white-space:nowrap; box-shadow:0 1px 4px rgba(0,0,0,.25); text-align:center; }
+  .clima .flecha { display:inline-block; font-size:16px; color:#2b6cb0; }
+  @media (prefers-color-scheme: dark) { .clima .flecha { color:#7fb3ff; } }
+  .grupo { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); margin:8px 0 0; }
+  .aviso { font-size:11px; color:#b7791f; margin:2px 0 0 26px; }
+  .leyenda { height:8px; border-radius:4px; margin:3px 0 2px 26px; }
+  .leyenda + .rango { display:flex; justify-content:space-between; font-size:10px; color:var(--suave); margin-left:26px; }
+  .tabs { display:flex; gap:4px; margin:10px 0 2px; background:var(--boton); border:1px solid var(--borde); border-radius:9px; padding:3px; }
+  .tabs button { flex:1; font:inherit; font-size:12px; font-weight:600; border:0; border-radius:7px; padding:6px; background:none;
+                 color:var(--suave); cursor:pointer; }
+  .tabs button.on { background:var(--verde); color:#fff; }
+  @media (prefers-color-scheme: dark) { .tabs button.on { color:#0d1a14; } }
+  .panel.acerca { width:340px; }
+  .vista[hidden] { display:none; }
+  .texto { font-size:13px; line-height:1.45; }
+  .texto p { font-size:13px; color:var(--tinta); margin:8px 0; }
+  .texto ul { margin:4px 0 6px; padding-left:18px; } .texto li { margin:2px 0; }
+  .texto h3 { font-size:13px; margin:6px 0 2px; }
+  .texto .nota { font-size:11px; color:var(--suave); }
+  .sumarse { display:flex; gap:12px; align-items:center; margin-top:8px; }
+  .sumarse img { width:96px; height:96px; background:#fff; padding:5px; border-radius:8px; flex:none; }
+  .sumarse a { color:var(--verde); font-weight:600; word-break:break-word; }
   @media (max-width:600px) {
-    .panel { width:auto; right:12px; max-height:55%; padding:10px 14px; }
+    .panel { width:auto; right:12px; max-height:60%; padding:10px 14px; }
     .panel h1 { font-size:16px; } .panel h1 br { display:none; }
-    #plegar { display:block; position:absolute; top:8px; right:10px; font:inherit; font-size:12px; font-weight:600;
-              border:1px solid #cfc9bc; border-radius:8px; background:#fff; padding:6px 10px; }
-    .panel.cerrado { max-height:none; } .panel.cerrado .cuerpo { display:none; }
-    .capa { padding:7px 0; font-size:14px; } .capa input { width:18px; height:18px; }
+    #plegar { display:block; position:absolute; top:7px; right:10px; font-weight:600; padding:6px 12px; }
+    .panel.cerrado .cuerpo { display:none; }
+    .capa { padding:8px 0; font-size:14px; } .capa input { width:18px; height:18px; }
+    .base button { padding:10px 4px; font-size:13px; }
   }
 </style>
 </head>
@@ -44,23 +92,89 @@
 <div id="mapa"></div>
 <div class="panel" id="panel">
   <h1>CALIDAD<br> <span>URBANA</span></h1>
-  <button id="plegar" type="button">Capas</button>
+  <button id="plegar" type="button" aria-expanded="false">Capas</button>
   <div class="cuerpo">
+  <div class="tabs" role="tablist">
+    <button type="button" class="on" data-vista="v-mapa" role="tab">Mapa</button>
+    <button type="button" data-vista="v-acerca" role="tab">Acerca del mapeo</button>
+  </div>
+  <div class="vista" id="v-mapa">
     <p>Puntos verificados del mapeo ciudadano. Toca un punto para ver el detalle.</p>
-    <h2>Mapa base</h2>
-    <div class="base" id="bases"></div>
-    <h2>Categorías <button class="todo" id="todas" type="button">todas / ninguna</button></h2>
-    <div id="capas"></div>
-    <h2>Análisis</h2>
-    <div id="analisis"></div>
+    <details open>
+      <summary>Mapa base</summary>
+      <div class="base" id="bases"></div>
+    </details>
+    <details open>
+      <summary>Categorías</summary>
+      <button class="todo" id="todas" type="button">Mostrar u ocultar todas</button>
+      <div id="capas"><div class="vacio">Todavía no hay puntos publicados.</div></div>
+    </details>
+    <details>
+      <summary>Capas de análisis</summary>
+      <div id="analisis"></div>
+    </details>
     <div class="pie" id="pie"></div>
+  </div>
+  <div class="vista texto" id="v-acerca" hidden>
+    <p><b>Calidad Urbana</b> es un mapeo ciudadano de Guatemala. Cualquier persona sale a caminar su barrio con el celular
+      y registra lo que hace bueno o difícil el espacio público: árboles, banquetas, postes, drenajes, paradas de bus.
+      La foto es el dato principal; el GPS dice dónde está.</p>
+    <p>Este mapa muestra solo puntos revisados. Las caras y placas se borran antes de publicar y no se muestra quién hizo cada registro.</p>
+    <details open>
+      <summary>Puntos</summary>
+      <p>Foto + ubicación GPS + qué es. Opcional: estado (bueno, regular, malo) y un comentario.</p>
+      <p>Categorías: árbol, poste (luz, teléfono, cable), drenaje o tragante, bache, banca, basurero, luminaria,
+        señal de tránsito, hidrante, parada de bus, cruce peatonal, riesgo (encharcamiento, basura, zona oscura) y otro.</p>
+      <h3>Lo que se lee de la foto después</h3>
+      <ul>
+        <li><b>Árbol:</b> tipo de hoja, altura, si da sombra a la banqueta, si las raíces la levantan, estado.</li>
+        <li><b>Poste:</b> qué lleva (energía, alumbrado, teléfono, cable), material, cables ordenados o en maraña, transformador, si obstruye.</li>
+        <li><b>Drenaje:</b> tipo y si funciona, está tapado o sin tapadera.</li>
+        <li><b>Bache:</b> tamaño y si acumula agua.</li>
+        <li><b>Parada de bus:</b> techo, banca, basurero, rótulo.</li>
+        <li><b>Cruce peatonal:</b> semáforo, pintado o sin control; rampa.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Tramos de cuadra</summary>
+      <ul>
+        <li><b>Banqueta:</b> ancho libre en pasos, superficie, estado, continuidad, pendiente, gradas y obstáculos.</li>
+        <li><b>Fachada y borde:</b> uso del primer nivel, fachada activa o muro ciego, carros sobre la banqueta, entradas de garaje, ciclovía, gente detenida.</li>
+        <li><b>Conteo de 1 minuto:</b> personas caminando y bicicletas.</li>
+        <li><b>Percepción (1 a 3):</b> seguridad, ruido, olor y confort térmico.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Hitos y nodos</summary>
+      <p>Lugares que orientan o reúnen a la gente: tipo (hito, nodo, borde, acceso), cómo le dicen y por qué se reconoce, más la misma percepción de 1 a 3.</p>
+    </details>
+    <details>
+      <summary>Capas de análisis: qué muestran</summary>
+      <ul>
+        <li><b>Temperatura de superficie (día y noche):</b> qué tan caliente está el suelo y los techos, medido por satélite (NASA MODIS, promedio de 8 días). Celdas de ~1 km: muestra la isla de calor de la ciudad, no de cada cuadra. Fuente: NASA GIBS.</li>
+        <li><b>Humedad relativa y viento:</b> condiciones de este momento según el modelo meteorológico de Open-Meteo (1 a 11 km). Sirven de contexto, no para comparar cuadras.</li>
+        <li><b>Pérdida de cobertura arbórea:</b> bosque perdido entre 2001 y 2024, en píxeles de 30 m (Universidad de Maryland, Hansen et al.). Fuente: Global Forest Watch.</li>
+        <li><b>Sombreado de relieve, calles y nombres:</b> Esri. <b>Rutas de bus:</b> OpenStreetMap.</li>
+        <li><b>Densidad de puntos:</b> cuántos registros hay en cada cuadrícula de 200 m, calculado con los puntos de este mapa.</li>
+      </ul>
+    </details>
+    <details open>
+      <summary>Cómo sumarte</summary>
+      <div class="sumarse">
+        <img src="qr.png" alt="Código QR para abrir el proyecto en Epicollect5">
+        <div>Descarga la app gratuita <b>Epicollect5</b> y escanea el código, o abre
+          <a href="https://five.epicollect.net/open/project/calidad-urbana" target="_blank" rel="noopener">five.epicollect.net/open/project/calidad-urbana</a>.</div>
+      </div>
+      <p class="nota">Los datos los recogen voluntarios. Mapa base y datos abiertos de OpenStreetMap, CARTO, Esri, OpenTopoMap, NASA GIBS, Open-Meteo y Global Forest Watch.</p>
+    </details>
+  </div>
   </div>
 </div>
 <script>
 const COLORES = {
   "Arbol": "#2e8b57", "Poste (luz, telefono, cable)": "#e08a1e", "Drenaje o tragante": "#2b6cb0",
-  "Bache": "#c53030", "Banca": "#805ad5", "Basurero": "#718096", "Luminaria": "#d69e2e",
-  "Senal de transito": "#dd6b20", "Hidrante": "#e53e3e", "Parada de bus": "#6b46c1",
+  "Bache": "#c53030", "Banca": "#805ad5", "Basurero": "#718096", "Luminaria": "#d6c22e",
+  "Senal de transito": "#d53f8c", "Hidrante": "#e53e3e", "Parada de bus": "#6b46c1",
   "Cruce peatonal": "#1a202c", "Riesgo (encharcamiento, basura, zona oscura)": "#9b2c2c", "Otro": "#a0aec0"
 };
 const NOMBRES = { "Arbol": "Árbol", "Senal de transito": "Señal de tránsito",
@@ -69,76 +183,189 @@ const ETIQ = { estado_campo:"Estado (en campo)", estado:"Estado", leaf_type:"Tip
   raices_levantan:"Raíces levantan banqueta", lleva:"Lleva", material:"Material", cables:"Cables",
   transformador:"Transformador", obstruye_banqueta:"Obstruye banqueta", tipo:"Tipo", tamano:"Tamaño", agua:"Agua",
   shelter:"Techo", bench:"Banca", bin:"Basurero", rotulo:"Rótulo", crossing:"Tipo de cruce", rampa:"Rampa" };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const oscuro = matchMedia("(prefers-color-scheme: dark)");
+const movil = matchMedia("(max-width:600px)");
 
 const mapa = L.map("mapa", { zoomControl:false }).setView([14.6349, -90.5069], 13);
-L.control.zoom({ position:"bottomright" }).addTo(mapa);
+const VISTA_INICIAL = { centro:[14.6349, -90.5069], zoom:13 };
+const Nav = L.Control.extend({ options:{ position:"bottomright" }, onAdd() {
+  const d = L.DomUtil.create("div", "nav");
+  d.innerHTML = `<button type="button" title="Acercar" aria-label="Acercar">+</button>
+    <button type="button" title="Alejar" aria-label="Alejar">&minus;</button><div class="sep"></div>
+    <button type="button" title="Volver a la vista inicial" aria-label="Volver a la vista inicial"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
+    <button type="button" title="Mi ubicación" aria-label="Mi ubicación"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>`;
+  const [mas, menos, casa, yo] = d.querySelectorAll("button");
+  mas.onclick = () => mapa.zoomIn(); menos.onclick = () => mapa.zoomOut();
+  casa.onclick = () => VISTA_INICIAL.bounds ? mapa.fitBounds(VISTA_INICIAL.bounds, { padding:[30, 30], maxZoom:17 })
+                                           : mapa.setView(VISTA_INICIAL.centro, VISTA_INICIAL.zoom);
+  yo.onclick = () => mapa.locate({ setView:true, maxZoom:17, enableHighAccuracy:true });
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+}});
+new Nav().addTo(mapa);
+let marcaYo = null;
+mapa.on("locationfound", e => { if (marcaYo) mapa.removeLayer(marcaYo);
+  marcaYo = L.circleMarker(e.latlng, { radius:8, color:"#fff", weight:3, fillColor:"#2b6cb0", fillOpacity:1 }).addTo(mapa).bindTooltip("Estás aquí"); });
+mapa.on("locationerror", () => alert("No se pudo obtener tu ubicación. Revisa que el navegador tenga permiso de ubicación."));
+
+// ---------- Mapa base. "Neutro" sigue el modo claro u oscuro del dispositivo.
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+const carto = estilo => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${estilo}/{z}/{x}/{y}{r}.png`,
+  { maxZoom:20, subdomains:"abcd", attribution:"&copy; OpenStreetMap &copy; CARTO" });
+const NEUTRO = { claro: carto("light_all"), oscuro: carto("dark_all") };
 const BASES = {
+  "Neutro": () => oscuro.matches ? NEUTRO.oscuro : NEUTRO.claro,
   "Calles": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     { maxZoom:19, attribution:"&copy; colaboradores de OpenStreetMap" }),
-  "Claro": L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    { maxZoom:20, subdomains:"abcd", attribution:"&copy; OpenStreetMap &copy; CARTO" }),
-  "Satélite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  "Satélite": L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom:19, attribution:"Imágenes &copy; Esri, Maxar, Earthstar Geographics" }),
   "Relieve": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
     { maxZoom:17, attribution:"&copy; OpenStreetMap, SRTM &copy; OpenTopoMap (CC-BY-SA)" })
 };
-let baseActual = BASES["Calles"].addTo(mapa);
-const cajaBases = document.getElementById("bases");
-for (const [nombre, capa] of Object.entries(BASES)) {
-  const b = document.createElement("button");
-  b.type = "button"; b.textContent = nombre; if (capa === baseActual) b.className = "on";
-  b.onclick = () => { mapa.removeLayer(baseActual); baseActual = capa.addTo(mapa); capa.bringToBack();
-    cajaBases.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
-  cajaBases.appendChild(b);
+let baseNombre = "Neutro", baseActual = null;
+function ponerBase(nombre) {
+  if (baseActual) mapa.removeLayer(baseActual);
+  baseNombre = nombre;
+  baseActual = (typeof BASES[nombre] === "function" ? BASES[nombre]() : BASES[nombre]).addTo(mapa);
+  baseActual.bringToBack();
+  document.querySelectorAll("#bases button").forEach(b => b.classList.toggle("on", b.dataset.n === nombre));
 }
-function filaAnalisis(nombre, capa, color) {
+for (const nombre of Object.keys(BASES)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = nombre; b.dataset.n = nombre;
+  b.onclick = () => ponerBase(nombre);
+  document.getElementById("bases").appendChild(b);
+}
+ponerBase("Neutro");
+oscuro.addEventListener("change", () => { if (baseNombre === "Neutro") ponerBase("Neutro"); });
+
+// ---------- Capas de análisis
+function filaAnalisis(nombre, nota, capa, muestra) {
   const fila = document.createElement("label");
   fila.className = "capa";
-  fila.innerHTML = `<input type="checkbox"><span class="punto" style="background:${color};border-radius:3px"></span>${nombre}`;
-  fila.querySelector("input").addEventListener("change", e => e.target.checked ? capa.addTo(mapa) : mapa.removeLayer(capa));
+  fila.innerHTML = `<input type="checkbox"><span class="punto" style="background:${muestra};border-radius:3px"></span>
+    <span>${nombre}<small>${nota}</small></span>`;
+  fila.querySelector("input").addEventListener("change", e => {
+    if (e.target.checked) { capa.addTo(mapa); if (capa.setZIndex) capa.setZIndex(5); } else mapa.removeLayer(capa);
+  });
   document.getElementById("analisis").appendChild(fila);
 }
-filaAnalisis("Sombreado de relieve", L.tileLayer(
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}",
-  { maxZoom:19, opacity:.45, attribution:"Relieve &copy; Esri" }), "#9c8f78");
+function grupoAnalisis(t) { const g = document.createElement("div"); g.className = "grupo"; g.textContent = t;
+  document.getElementById("analisis").appendChild(g); }
+function notaAnalisis(html, clase) { const n = document.createElement("div"); n.className = clase; n.innerHTML = html;
+  document.getElementById("analisis").appendChild(n); }
+grupoAnalisis("Territorio");
+filaAnalisis("Sombreado de relieve", "pendientes y cerros sobre cualquier base",
+  L.tileLayer(ESRI + "Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom:19, opacity:.45, attribution:"Relieve &copy; Esri" }), "#9c8f78");
+filaAnalisis("Calles y nombres", "útil encima del satélite",
+  L.layerGroup([
+    L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom:19 }),
+    L.tileLayer(ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom:19 })
+  ]), "#e0c060");
+const densidad = L.layerGroup();
+filaAnalisis("Densidad de puntos", "cuadrícula de 200 m, más intenso = más puntos", densidad, "#d1495b");
+const rutas = L.layerGroup();
+filaAnalisis("Rutas de bus (OSM)", "recorridos registrados en OpenStreetMap", rutas, "#555");
+
+// Calor: temperatura de la superficie, NASA GIBS (MODIS, compuesto de 8 días, ~1 km)
+grupoAnalisis("Calor");
+function fechaModis8d() {             // inicio del último compuesto de 8 días ya publicado (con ~3 semanas de margen)
+  const d = new Date(Date.now() - 24 * 864e5), ini = Date.UTC(d.getUTCFullYear(), 0, 1);
+  const dia = Math.floor((d - ini) / 864e5);               // 0 = 1 de enero
+  return new Date(ini + Math.floor(dia / 8) * 8 * 864e5).toISOString().slice(0, 10);
+}
+const gibs = capa => L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/all/${capa}/default/${fechaModis8d()}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,
+  { maxNativeZoom:7, maxZoom:19, opacity:.6, attribution:"Temperatura de superficie: NASA GIBS / MODIS" });
+filaAnalisis("Temperatura de superficie, día", `promedio de 8 días desde ${fechaModis8d()}, celdas de ~1 km`,
+  gibs("MODIS_Terra_L3_Land_Surface_Temp_8Day_Day_v6_STD"), "#e4572e");
+filaAnalisis("Temperatura de superficie, noche", "la isla de calor urbana se nota más de noche",
+  gibs("MODIS_Terra_L3_Land_Surface_Temp_8Day_Night_v6_STD"), "#8e3b8e");
+notaAnalisis("Escala de barrio o ciudad: no distingue una cuadra de otra.", "aviso");
+
+// Humedad y viento: Open-Meteo, condiciones actuales en una cuadrícula sobre la vista
+grupoAnalisis("Clima ahora");
+const humedad = L.layerGroup(), viento = L.layerGroup();
+let climaPedido = 0;
+function cargarClima() {
+  if (!mapa.hasLayer(humedad) && !mapa.hasLayer(viento)) return;
+  const b = mapa.getBounds(), n = 4, lats = [], lons = [], id = ++climaPedido;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    lats.push((b.getSouth() + (i + .5) * (b.getNorth() - b.getSouth()) / n).toFixed(4));
+    lons.push((b.getWest() + (j + .5) * (b.getEast() - b.getWest()) / n).toFixed(4));
+  }
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+        `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=auto`)
+    .then(r => r.json()).then(js => {
+      if (id !== climaPedido) return;
+      humedad.clearLayers(); viento.clearLayers();
+      (Array.isArray(js) ? js : [js]).forEach((r, k) => {
+        const c = r.current, ll = [+lats[k], +lons[k]];
+        if (!c) return;
+        L.marker(ll, { interactive:false, icon:L.divIcon({ className:"", iconSize:null,
+          html:`<div class="clima">💧 ${Math.round(c.relative_humidity_2m)}%<br><small>${Math.round(c.temperature_2m)} °C</small></div>` }) }).addTo(humedad);
+        L.marker(ll, { interactive:false, icon:L.divIcon({ className:"", iconSize:null,
+          html:`<div class="clima"><span class="flecha" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)">↑</span><br>${Math.round(c.wind_speed_10m)} km/h</div>` }) }).addTo(viento);
+      });
+    }).catch(() => {});
+}
+let climaTimer;
+mapa.on("moveend", () => { clearTimeout(climaTimer); climaTimer = setTimeout(cargarClima, 400); });
+mapa.on("layeradd", e => { if (e.layer === humedad || e.layer === viento) cargarClima(); });
+filaAnalisis("Humedad relativa", "ahora, con temperatura del aire", humedad, "#3182ce");
+filaAnalisis("Viento", "dirección hacia donde sopla y velocidad, ahora", viento, "#2c5282");
+notaAnalisis("Modelo meteorológico de 1 a 11 km: dentro de la ciudad los valores casi no cambian entre puntos.", "aviso");
+
+// Deforestación: pérdida de cobertura arbórea, Hansen / UMD vía Global Forest Watch (30 m)
+grupoAnalisis("Bosque");
+filaAnalisis("Pérdida de cobertura arbórea", "2001 a 2024, píxeles de 30 m",
+  L.tileLayer("https://tiles.globalforestwatch.org/umd_tree_cover_loss/latest/dynamic/{z}/{x}/{y}.png?start_year=2001&end_year=2024&tree_cover_density_threshold=30&render_type=true_color",
+    { maxNativeZoom:12, maxZoom:19, attribution:"Pérdida de cobertura arbórea: Hansen/UMD/Google/USGS/NASA vía Global Forest Watch" }), "#e0218a");
+notaAnalisis("Útil en la periferia y los barrancos; dentro de la ciudad casi no hay bosque que medir.", "aviso");
 fetch("data/rutas.geojson").then(r => r.ok ? r.json() : null).then(g => {
-  if (g && g.features && g.features.length)
-    filaAnalisis("Rutas de bus (OSM)", L.geoJSON(g, { style:{ color:"#444", weight:2, opacity:.6 },
-      onEachFeature:(f, l) => l.bindTooltip("Ruta " + esc(f.properties.ref || "")) }), "#444");
+  if (g && g.features) L.geoJSON(g, { style:{ color:"#4a5568", weight:2.5, opacity:.7 },
+    onEachFeature:(f, l) => l.bindTooltip("Ruta " + esc(f.properties.ref || "")) }).addTo(rutas);
 }).catch(() => {});
-document.getElementById("plegar").onclick = () => document.getElementById("panel").classList.toggle("cerrado");
-if (matchMedia("(max-width:600px)").matches) document.getElementById("panel").classList.add("cerrado");
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function calcularDensidad(features) {
+  densidad.clearLayers();
+  const paso = 0.0018, celdas = {};               // ≈ 200 m en Ciudad de Guatemala
+  for (const f of features) {
+    const [lon, lat] = f.geometry.coordinates;
+    const k = Math.floor(lat / paso) + "," + Math.floor(lon / paso);
+    celdas[k] = (celdas[k] || 0) + 1;
+  }
+  const max = Math.max(1, ...Object.values(celdas));
+  for (const [k, n] of Object.entries(celdas)) {
+    const [i, j] = k.split(",").map(Number);
+    L.rectangle([[i * paso, j * paso], [(i + 1) * paso, (j + 1) * paso]],
+      { stroke:false, fillColor:"#d1495b", fillOpacity:.15 + .55 * n / max })
+      .bindTooltip(`${n} punto${n === 1 ? "" : "s"}`).addTo(densidad);
+  }
+}
 
+// ---------- Puntos verificados
 function popup(p) {
   let h = `<b>${esc(NOMBRES[p.categoria] || p.categoria)}</b>`;
-  for (const [k, v] of Object.entries(p)) {
-    if (ETIQ[k]) h += `<br>${ETIQ[k]}: ${esc(v)}`;
-  }
+  for (const [k, v] of Object.entries(p)) if (ETIQ[k]) h += `<br>${ETIQ[k]}: ${esc(v)}`;
   if (p.osm_existente) h += `<br><small>Ya está en OpenStreetMap</small>`;
   if (p.foto) h += `<img src="${esc(p.foto)}" alt="foto del punto" loading="lazy">`;
   return h;
 }
-
 Promise.all([
   fetch("data/puntos.geojson").then(r => r.json()),
   fetch("data/resumen.json").then(r => r.json()).catch(() => ({}))
 ]).then(([geo, res]) => {
   const grupos = {};
-  for (const f of geo.features) {
-    const c = f.properties.categoria || "Otro";
-    (grupos[c] ||= []).push(f);
-  }
+  for (const f of geo.features) (grupos[f.properties.categoria || "Otro"] ||= []).push(f);
   const todos = L.featureGroup().addTo(mapa);
-  document.getElementById("todas").onclick = () => {
-    const cajas = [...document.querySelectorAll("#capas input")], prender = cajas.some(c => !c.checked);
-    cajas.forEach(c => { if (c.checked !== prender) { c.checked = prender; c.dispatchEvent(new Event("change")); } });
-  };
   const cont = document.getElementById("capas");
+  if (geo.features.length) cont.innerHTML = "";
+  const borde = getComputedStyle(document.documentElement).getPropertyValue("--borde-punto").trim() || "#fff";
   Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length).forEach(c => {
     const capa = L.geoJSON({ type:"FeatureCollection", features:grupos[c] }, {
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius:6, color:"#fff", weight:1.5,
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: movil.matches ? 8 : 6, color:borde, weight:1.5,
         fillColor: COLORES[c] || "#a0aec0", fillOpacity:.95 }),
       onEachFeature: (f, l) => l.bindPopup(popup(f.properties))
     });
@@ -149,12 +376,28 @@ Promise.all([
     fila.querySelector("input").addEventListener("change", e => e.target.checked ? todos.addLayer(capa) : todos.removeLayer(capa));
     cont.appendChild(fila);
   });
-  if (geo.features.length) mapa.fitBounds(todos.getBounds(), { padding:[30, 30], maxZoom:17 });
+  document.getElementById("todas").onclick = () => {
+    const cajas = [...document.querySelectorAll("#capas input")], prender = cajas.some(c => !c.checked);
+    cajas.forEach(c => { if (c.checked !== prender) { c.checked = prender; c.dispatchEvent(new Event("change")); } });
+  };
+  calcularDensidad(geo.features);
+  if (geo.features.length) { VISTA_INICIAL.bounds = todos.getBounds(); mapa.fitBounds(VISTA_INICIAL.bounds, { padding:[30, 30], maxZoom:17 }); }
   document.getElementById("pie").textContent =
     `${geo.features.length} puntos verificados` + (res.actualizado ? ` · actualizado ${res.actualizado}` : "");
-}).catch(() => {
-  document.getElementById("pie").textContent = "Todavía no hay puntos publicados.";
+}).catch(() => { document.getElementById("pie").textContent = "Todavía no hay puntos publicados."; });
+
+const panel = document.getElementById("panel"), plegar = document.getElementById("plegar");
+// ---------- Pestañas Mapa / Acerca
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".vista").forEach(v => v.hidden = v.id !== b.dataset.vista);
+  panel.classList.toggle("acerca", b.dataset.vista === "v-acerca");
 });
+
+// ---------- Panel plegable en celular
+plegar.onclick = () => { const c = panel.classList.toggle("cerrado");
+  plegar.setAttribute("aria-expanded", String(!c)); plegar.textContent = c ? "Capas" : "Cerrar"; };
+if (movil.matches) panel.classList.add("cerrado"); else plegar.textContent = "Cerrar";
 </script>
 </body>
 </html>
