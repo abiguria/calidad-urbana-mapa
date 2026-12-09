@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calidad Urbana · Mapa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --verde:#1f6b4e; --tinta:#161817; --fondo:#f6f3ec; --suave:#5c645f; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tinta); }
+  #mapa { position:absolute; inset:0; }
+  .panel { position:absolute; z-index:1000; top:12px; left:12px; width:270px; max-height:calc(100% - 24px); overflow:auto;
+           background:var(--fondo); border-radius:12px; padding:14px 16px; box-shadow:0 2px 12px rgba(0,0,0,.18); }
+  .panel h1 { margin:0; font-size:20px; font-weight:900; letter-spacing:.02em; line-height:1.05; }
+  .panel h1 span { color:var(--verde); }
+  .panel p { margin:6px 0 10px; font-size:12px; color:var(--suave); }
+  .capa { display:flex; align-items:center; gap:8px; font-size:13px; padding:3px 0; cursor:pointer; user-select:none; }
+  .capa input { margin:0; }
+  .punto { width:12px; height:12px; border-radius:50%; flex:none; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.25); }
+  .n { margin-left:auto; color:var(--suave); font-variant-numeric:tabular-nums; }
+  .pie { margin-top:10px; font-size:11px; color:var(--suave); }
+  .leaflet-popup-content { font-size:13px; margin:10px 12px; }
+  .leaflet-popup-content img { width:100%; border-radius:6px; margin-top:6px; }
+  .leaflet-popup-content b { font-size:14px; }
+  @media (max-width:600px) { .panel { width:auto; right:12px; max-height:40%; } }
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<div class="panel">
+  <h1>CALIDAD<br><span>URBANA</span></h1>
+  <p>Puntos verificados del mapeo ciudadano. Toca un punto para ver el detalle.</p>
+  <div id="capas"></div>
+  <div class="pie" id="pie"></div>
+</div>
+<script>
+const COLORES = {
+  "Arbol": "#2e8b57", "Poste (luz, telefono, cable)": "#e08a1e", "Drenaje o tragante": "#2b6cb0",
+  "Bache": "#c53030", "Banca": "#805ad5", "Basurero": "#718096", "Luminaria": "#d69e2e",
+  "Senal de transito": "#dd6b20", "Hidrante": "#e53e3e", "Parada de bus": "#6b46c1",
+  "Cruce peatonal": "#1a202c", "Riesgo (encharcamiento, basura, zona oscura)": "#9b2c2c", "Otro": "#a0aec0"
+};
+const NOMBRES = { "Arbol": "Árbol", "Senal de transito": "Señal de tránsito",
+  "Riesgo (encharcamiento, basura, zona oscura)": "Riesgo", "Poste (luz, telefono, cable)": "Poste" };
+const ETIQ = { estado_campo:"Estado (en campo)", estado:"Estado", leaf_type:"Tipo de hoja", altura:"Altura", sombra_banqueta:"Sombra en banqueta",
+  raices_levantan:"Raíces levantan banqueta", lleva:"Lleva", material:"Material", cables:"Cables",
+  transformador:"Transformador", obstruye_banqueta:"Obstruye banqueta", tipo:"Tipo", tamano:"Tamaño", agua:"Agua",
+  shelter:"Techo", bench:"Banca", bin:"Basurero", rotulo:"Rótulo", crossing:"Tipo de cruce", rampa:"Rampa" };
+
+const mapa = L.map("mapa", { zoomControl:false }).setView([14.6349, -90.5069], 13);
+L.control.zoom({ position:"bottomright" }).addTo(mapa);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }).addTo(mapa);
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function popup(p) {
+  let h = `<b>${esc(NOMBRES[p.categoria] || p.categoria)}</b>`;
+  for (const [k, v] of Object.entries(p)) {
+    if (ETIQ[k]) h += `<br>${ETIQ[k]}: ${esc(v)}`;
+  }
+  if (p.osm_existente) h += `<br><small>Ya está en OpenStreetMap</small>`;
+  if (p.foto) h += `<img src="${esc(p.foto)}" alt="foto del punto" loading="lazy">`;
+  return h;
+}
+
+Promise.all([
+  fetch("data/puntos.geojson").then(r => r.json()),
+  fetch("data/resumen.json").then(r => r.json()).catch(() => ({}))
+]).then(([geo, res]) => {
+  const grupos = {};
+  for (const f of geo.features) {
+    const c = f.properties.categoria || "Otro";
+    (grupos[c] ||= []).push(f);
+  }
+  const todos = L.featureGroup().addTo(mapa);
+  const cont = document.getElementById("capas");
+  Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length).forEach(c => {
+    const capa = L.geoJSON({ type:"FeatureCollection", features:grupos[c] }, {
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius:6, color:"#fff", weight:1.5,
+        fillColor: COLORES[c] || "#a0aec0", fillOpacity:.95 }),
+      onEachFeature: (f, l) => l.bindPopup(popup(f.properties))
+    });
+    capa.addTo(todos);
+    const fila = document.createElement("label");
+    fila.className = "capa";
+    fila.innerHTML = `<input type="checkbox" checked><span class="punto" style="background:${COLORES[c] || "#a0aec0"}"></span>${esc(NOMBRES[c] || c)}<span class="n">${grupos[c].length}</span>`;
+    fila.querySelector("input").addEventListener("change", e => e.target.checked ? todos.addLayer(capa) : todos.removeLayer(capa));
+    cont.appendChild(fila);
+  });
+  if (geo.features.length) mapa.fitBounds(todos.getBounds(), { padding:[30, 30], maxZoom:17 });
+  document.getElementById("pie").textContent =
+    `${geo.features.length} puntos verificados` + (res.actualizado ? ` · actualizado ${res.actualizado}` : "");
+}).catch(() => {
+  document.getElementById("pie").textContent = "Todavía no hay puntos publicados.";
+});
+</script>
+</body>
+</html>
