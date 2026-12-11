@@ -1,9 +1,9 @@
 // SOMOS CIUDAD: catálogo de ejes y categorías (versión 0.1 del prototipo).
 // Cada categoría: id, texto corto bajo el ícono, ícono (Maki "m-" o Temaki "t-"), etiqueta OSM cuando existe.
 window.CATALOGO = {
-  version: "0.2",
+  version: "0.3",
   ejes: [
-    { id: "caminar", nombre: "Caminar", color: "#E8590C", icono: "t-pedestrian", categorias: [
+    { id: "caminar", nombre: "Caminando", color: "#E8590C", icono: "t-pedestrian", categorias: [
       { id: "banqueta", txt: "Banqueta mala o sin banqueta", ic: "t-pedestrian", osm: "sidewalk=no / smoothness=bad" },
       { id: "obstaculo", txt: "Obstáculo en banqueta", ic: "m-barrier", osm: null },
       { id: "cruce", txt: "Cruce peatonal", ic: "t-pedestrian_crosswalk", osm: "highway=crossing" },
@@ -13,6 +13,16 @@ window.CATALOGO = {
       { id: "oscuro", txt: "Tramo oscuro de noche", ic: "t-bulb3", osm: "lit=no" },
       { id: "peatonal", txt: "Calle peatonal o paseo", ic: "t-sign_and_pedestrian", osm: "highway=pedestrian" },
       { id: "senal", txt: "Señalización y orientación", ic: "m-information", osm: "information=board/map" }
+    ]},
+    { id: "vehiculo", nombre: "Vehículo", color: "#C2255C", icono: "m-car", aviso: "Reporta solo con el vehículo detenido o si vas de pasajero.", categorias: [
+      { id: "bache", txt: "Bache", ic: "m-caution", osm: null },
+      { id: "semaforo", txt: "Semáforo dañado o mal sincronizado", ic: "t-traffic_signals", osm: "highway=traffic_signals" },
+      { id: "senal_vial", txt: "Señal vial que falta o confunde", ic: "t-stop", osm: "traffic_sign=*" },
+      { id: "riesgo_vial", txt: "Punto de accidentes o riesgo", ic: "m-road-accident", osm: null },
+      { id: "congestion", txt: "Congestión recurrente", ic: "m-car", osm: null },
+      { id: "mal_estacionado", txt: "Estacionamiento indebido", ic: "m-parking", osm: null },
+      { id: "tumulo", txt: "Túmulo o reductor de velocidad", ic: "m-roadblock", osm: "traffic_calming=bump" },
+      { id: "parqueo", txt: "Parqueo público", ic: "m-parking-garage", osm: "amenity=parking" }
     ]},
     { id: "bici", nombre: "Bici y micromovilidad", color: "#0CA678", icono: "m-bicycle", categorias: [
       { id: "ciclovia", txt: "Ciclovía o carril bici", ic: "m-bicycle", osm: "highway=cycleway" },
@@ -41,7 +51,6 @@ window.CATALOGO = {
       { id: "drenaje", txt: "Tragante o inundación", ic: "m-water", osm: "manhole=drain" },
       { id: "basurero", txt: "Basurero", ic: "m-waste-basket", osm: "amenity=waste_basket" },
       { id: "basura", txt: "Basura acumulada", ic: "t-waste", osm: null },
-      { id: "bache", txt: "Bache", ic: "m-caution", osm: null },
       { id: "poste", txt: "Poste y cableado", ic: "t-utility_pole", osm: "power=pole / man_made=utility_pole" },
       { id: "agua", txt: "Agua potable o chorro", ic: "m-drinking-water", osm: "amenity=drinking_water" },
       { id: "bano", txt: "Baño público", ic: "m-toilet", osm: "amenity=toilets" },

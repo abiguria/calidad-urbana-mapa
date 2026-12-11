@@ -241,7 +241,7 @@ function mostrarPaso(n) {
   if (n === 2) {
     const e = ejePorId[borrador.eje];
     $("#hojaTitulo").textContent = e.nombre;
-    cuerpo.innerHTML = `<div class="rejilla">${e.categorias.map(c =>
+    cuerpo.innerHTML = (e.aviso ? `<p class="aviso-eje">🚗✋ ${esc(e.aviso)}</p>` : "") + `<div class="rejilla">${e.categorias.map(c =>
       `<button class="tile" data-cat="${c.id}" style="--c:${e.color}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
     cuerpo.onclick = ev => { const b = ev.target.closest("[data-cat]"); if (!b) return; borrador.categoria = b.dataset.cat; mostrarPaso(3); };
   }
@@ -456,7 +456,7 @@ $("#btnMenu").onclick = () => {
       <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
       <a href="aviso.html">Aviso legal y términos de uso</a>
-      <button id="mDemo">Cargar 12 reportes de ejemplo cerca de mí</button>
+      <button id="mDemo">Cargar 13 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
     <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
@@ -501,10 +501,10 @@ async function exportar(conFotos) {
 /* Datos de ejemplo para ver el mapa lleno (marcados como demo) */
 async function cargarDemo() {
   const base = pos || { lat: mapa.getCenter().lat, lon: mapa.getCenter().lng };
-  const combos = [["servicios", "bache", "problema", 3], ["caminar", "banqueta", "problema", 2], ["caminar", "cruce", "funciona"],
+  const combos = [["vehiculo", "bache", "problema", 3], ["caminar", "banqueta", "problema", 2], ["caminar", "cruce", "funciona"],
     ["transporte", "parada_informal", "problema", 2], ["transporte", "parada", "funciona"], ["verde", "arbol", "funciona"],
     ["verde", "lote", "propuesta"], ["servicios", "luminaria", "problema", 2], ["bici", "peligro_bici", "problema", 3],
-    ["servicios", "basura", "problema", 1], ["caminar", "obstaculo", "problema", 2], ["bici", "ciclovia", "propuesta"]];
+    ["servicios", "basura", "problema", 1], ["caminar", "obstaculo", "problema", 2], ["bici", "ciclovia", "propuesta"], ["vehiculo", "semaforo", "problema", 2]];
   const otro = "demo-" + uid();
   for (const [eje, cat, tipo, g] of combos) {
     const ang = Math.random() * 2 * Math.PI, d = 30 + Math.random() * 350;
@@ -513,7 +513,7 @@ async function cargarDemo() {
       precision: 8, ubicacion: "gps", eje, categoria: cat, tipo, gravedad: g || null, afecta: [], comentario: "Ejemplo inventado",
       foto: null, estado: "activo", sigue: Math.floor(Math.random() * 4), resuelto: 0, ultimaConfirmacion: null, misVotos: {}, sync: "demo", demo: true });
   }
-  await recargar(); toast("Se cargaron 12 ejemplos (dicen «Ejemplo inventado»)");
+  await recargar(); toast("Se cargaron 13 ejemplos (dicen «Ejemplo inventado»)");
 }
 
 /* ---------- Arranque ---------- */
