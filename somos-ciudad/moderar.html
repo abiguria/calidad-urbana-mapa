@@ -5,13 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="favicon-64.png">
 <title>SOMOS CIUDAD · Moderación</title>
 <style>
-  :root{--t:#111418;--p:#fff;--f:#f4f5f7;--g:#6b7280;font-family:system-ui,-apple-system,Roboto,sans-serif}
-  @media (prefers-color-scheme:dark){:root{--t:#f1f3f5;--p:#1c1f24;--f:#2a2e35;--g:#9aa1ab}}
+  @font-face{font-family:Outfit;font-weight:400;font-display:swap;src:url(fonts/outfit-latin-400-normal.woff2) format("woff2")}
+  @font-face{font-family:Outfit;font-weight:700;font-display:swap;src:url(fonts/outfit-latin-700-normal.woff2) format("woff2")}
+  :root{--t:#0B1F3B;--p:#fff;--f:#F4EFE6;--g:#5B6677;font-family:Outfit,system-ui,-apple-system,Roboto,sans-serif}
+  @media (prefers-color-scheme:dark){:root{--t:#F4EFE6;--p:#10284A;--f:#0B1F3B;--g:#A9B4C4}}
   body{margin:0;background:var(--f);color:var(--t)}
-  header{position:sticky;top:0;background:#111418;color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:2}
-  header b{flex:1;letter-spacing:.06em}
+  header{position:sticky;top:0;background:#0B1F3B;color:#F4EFE6;padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:2}
+  header img{height:26px}
+  header b{flex:1;font-weight:500;opacity:.85}
   main{max-width:720px;margin:auto;padding:12px}
   .card{background:var(--p);border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
   .card img{width:100%;max-height:60vh;object-fit:contain;background:#000;border-radius:10px}
@@ -19,13 +23,13 @@
   .meta b{color:var(--t)}
   .acc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px;cursor:pointer}
-  .ok{background:#2f9e44;color:#fff}.sinfoto{background:#f59f00;color:#111}.no{background:#e03131;color:#fff}
+  .ok{background:#1D8A57;color:#fff}.sinfoto{background:#FFD400;color:#0B1F3B}.no{background:#DB4A40;color:#fff}
   input{font:inherit;padding:10px;border-radius:10px;border:1px solid #888;width:100%;background:var(--p);color:var(--t)}
   .aviso{font-size:13px;color:var(--g)}
 </style>
 </head>
 <body>
-<header><b>SOMOS CIUDAD · Moderación</b><span id="total"></span></header>
+<header><img src="marca/logo-oscuro.png" alt="SOMOS CIUDAD"><b>Moderación</b><span id="total"></span></header>
 <main>
   <div class="card" id="login">
     <p>Clave de moderación</p>

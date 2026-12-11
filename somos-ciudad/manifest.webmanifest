@@ -1,14 +1,14 @@
 {
   "name": "SOMOS CIUDAD",
   "short_name": "SOMOS CIUDAD",
-  "description": "La ciudad se construye entre todos. Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.",
+  "description": "La ciudad la hacemos entre todos. Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.",
   "lang": "es-GT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#111418",
-  "theme_color": "#111418",
+  "background_color": "#0B1F3B",
+  "theme_color": "#0B1F3B",
   "icons": [
     { "src": "app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
