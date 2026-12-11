@@ -495,7 +495,13 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
-if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) avisoSeguridad();
+// Primera vez: bienvenida unos segundos (o al tocar «Entrar») y luego la regla de seguridad con la aceptación del aviso.
+if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
+  const bv = $("#bienvenida"); bv.hidden = false;
+  let listo = false;
+  const seguir = () => { if (listo) return; listo = true; bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500); };
+  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 4000);
+}
 if ("serviceWorker" in navigator) {
   // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
   const habiaControl = !!navigator.serviceWorker.controller;
