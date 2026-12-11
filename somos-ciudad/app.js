@@ -7,7 +7,9 @@
 // En GitHub Pages no hay servidor: la app funciona solo en el teléfono. En Cloudflare, la API vive en /api del mismo dominio.
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
-const RADIO_CERCA = 120;             // m para "¿sigue ahí?"
+const RADIO_CERCA = 120;
+const AVISO_VERSION = "2";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
 const ejePorId = Object.fromEntries(C.ejes.map(e => [e.id, e]));
@@ -53,14 +55,21 @@ let tema = localStorage.getItem("sc_tema") || "auto";
 const esOscuro = () => tema === "oscuro" || (tema === "auto" && OSCURO_MQ.matches);
 // Mapa base: teselas estándar de OpenStreetMap (sin clave). El modo oscuro se logra invirtiendo colores con CSS.
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  maxZoom: 19, crossOrigin: true, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(mapa);
 function aplicarTema() {
   document.documentElement.dataset.tema = tema;
   const osc = esOscuro();
   document.documentElement.classList.toggle("oscuro", osc);
   document.querySelector('meta[name="theme-color"]').content = osc ? "#000000" : "#111418";
+  const b = document.getElementById("btnTema");
+  if (b) { b.textContent = osc ? "☀" : "☾"; b.title = osc ? "Cambiar a modo claro" : "Cambiar a modo oscuro"; b.setAttribute("aria-label", b.title); }
 }
+// Botón de la barra: alterna claro/oscuro. "Automático" (seguir al teléfono) se elige en el menú.
+document.getElementById("btnTema").onclick = () => {
+  tema = esOscuro() ? "claro" : "oscuro"; localStorage.setItem("sc_tema", tema); aplicarTema();
+  toast(tema === "oscuro" ? "Modo oscuro" : "Modo claro", "Automático", () => { tema = "auto"; localStorage.setItem("sc_tema", tema); aplicarTema(); toast("Sigue el modo del teléfono"); }, 3500);
+};
 OSCURO_MQ.addEventListener?.("change", aplicarTema);
 aplicarTema();
 const capa = L.layerGroup().addTo(mapa);
@@ -139,6 +148,9 @@ if ("geolocation" in navigator) navigator.geolocation.watchPosition(alPosicion, 
 else alErrorGps({ code: 0 });
 $("#btnCentrar").onclick = () => pos ? mapa.setView([pos.lat, pos.lon], 18) : toast("Todavía no hay señal de GPS");
 
+/* En modo ajustar, tocar el mapa lleva la mira a ese punto */
+mapa.on("click", ev => { if (ajustando) mapa.panTo(ev.latlng); });
+
 /* ---------- Red ---------- */
 function estadoRed() { $("#estadoRed").hidden = navigator.onLine; if (navigator.onLine) sincronizar(); }
 addEventListener("online", estadoRed); addEventListener("offline", estadoRed);
@@ -159,9 +171,10 @@ function avisoSeguridad(despues) {
   const m = modal(`<div class="grande">🚗✋</div><h2>Nunca reportes manejando</h2>
     <p>Reporta si vas a pie, en bici detenido, de pasajero, o con el vehículo estacionado. Ningún reporte vale un accidente.</p>
     <p><b>Cómo funciona:</b> toca <b>Reportar</b>, elige el tema, el ícono y si es un problema, algo que funciona bien o una propuesta. El GPS y la hora se guardan solos. La foto es opcional, pero ayuda mucho.</p>
-    <p style="font-size:13px;color:#666">No fotografíes caras ni placas. Tus reportes son anónimos.</p>
-    <div class="acciones"><button class="btn-primario" id="mOk">Entendido</button></div>`);
-  m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", "1"); cerrarModal(); despues && despues(); };
+    <p style="font-size:13px;color:var(--gris)">No fotografíes caras, placas ni datos de otras personas. Tus reportes son anónimos y se revisan antes de publicarse.</p>
+    <p style="font-size:13px;color:var(--gris)">La información la aportan los usuarios: es de uso libre y puede tener errores u omisiones. Al continuar aceptas el <a href="aviso.html" target="_blank" rel="noopener">aviso legal y términos de uso</a>.</p>
+    <div class="acciones"><button class="btn-primario" id="mOk">Acepto y entiendo</button></div>`);
+  m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", AVISO_VERSION); cerrarModal(); despues && despues(); };
 }
 function siVaManejando(seguir) {
   const reciente = pos && Date.now() - pos.t < 15000;
@@ -194,7 +207,7 @@ $("#btnReportar").onclick = () => {
     abrirHoja(); mostrarPaso(1);
     if (!pos) toast("Sin GPS todavía: revisa el punto con «Ajustar»", null, null, 5000);
   });
-  localStorage.getItem("sc_aviso") ? empezar() : avisoSeguridad(empezar);
+  localStorage.getItem("sc_aviso") === AVISO_VERSION ? empezar() : avisoSeguridad(empezar);
 };
 
 function marcarPasos(n) { document.querySelectorAll(".pasos i").forEach((i, k) => i.classList.toggle("on", k < n)); }
@@ -214,7 +227,16 @@ function mostrarPaso(n) {
       `<button class="tile" data-cat="${c.id}" style="--c:${e.color}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
     cuerpo.onclick = ev => { const b = ev.target.closest("[data-cat]"); if (!b) return; borrador.categoria = b.dataset.cat; mostrarPaso(3); };
   }
-  if (n === 3) pasoEnviar();
+  if (n === 3) {
+    // Ubicación imprecisa (computadora, interiores) o sin GPS: se pide fijar el punto a mano antes de enviar
+    const impreciso = borrador.ubicacion !== "manual" && (borrador.precision == null || borrador.precision > PRECISION_MINIMA);
+    if (impreciso && !borrador.ajustePedido) {
+      borrador.ajustePedido = true;
+      return modoAjustar(borrador.precision == null ? "Sin GPS: mueve el mapa o toca el punto exacto"
+        : `Ubicación aproximada (±${borrador.precision >= 1000 ? Math.round(borrador.precision / 1000) + " km" : borrador.precision + " m"}): mueve el mapa o toca el punto exacto`);
+    }
+    pasoEnviar();
+  }
 }
 
 function textoUbicacion() {
@@ -233,6 +255,7 @@ function pasoEnviar() {
     <div class="opcional">
       <h3>Opcional, antes de enviar</h3>
       <button class="btn-foto" id="bFoto">${borrador.foto ? `<img src="${URL.createObjectURL(borrador.foto)}" alt="">Cambiar foto` : "📷 Agregar foto"}</button>
+      <p class="nota-foto">Enfoca el elemento urbano. Evita caras, placas y datos de otras personas; si aparecen, la foto no se publica.</p>
       <h3>Si es problema, ¿qué tan grave?</h3>
       <div class="fila" id="fGrav">${C.gravedad.map(g =>
         `<button class="pill g${g.id} ${borrador.gravedad === g.id ? "on" : ""}" data-g="${g.id}">${g.id} · ${esc(g.txt)}</button>`).join("")}</div>
@@ -272,13 +295,16 @@ async function reducirFoto(file, max, q) {
 }
 
 /* Ajustar ubicación con mira central */
-function modoAjustar() {
+let ajustando = false;
+function modoAjustar(texto = "Mueve el mapa o toca el punto exacto") {
+  ajustando = true; $("#ajustarTexto").textContent = texto;
   hoja.hidden = true; $("#velo").hidden = true;
   ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = true);
   $("#mira").hidden = false; $("#ajustarBarra").hidden = false;
-  mapa.setView([borrador.lat, borrador.lon], Math.max(mapa.getZoom(), 18));
+  mapa.setView([borrador.lat, borrador.lon], borrador.precision > 2000 ? Math.max(mapa.getZoom(), 13) : Math.max(mapa.getZoom(), 18));
 }
 $("#btnUsarPunto").onclick = () => {
+  ajustando = false;
   const c = mapa.getCenter(); borrador.lat = c.lat; borrador.lon = c.lng; borrador.ubicacion = "manual";
   ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = false);
   $("#mira").hidden = true; $("#ajustarBarra").hidden = true; abrirHoja(); pasoEnviar();
@@ -405,11 +431,12 @@ $("#btnMenu").onclick = () => {
       <button id="mExportar">Descargar reportes (GeoJSON)</button>
       <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
+      <a href="aviso.html">Aviso legal y términos de uso</a>
       <button id="mDemo">Cargar 12 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
     <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
-    Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
+    Plataforma de uso libre administrada por Syntropy, S.A. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
   m.querySelector("#mTemas").onclick = ev => {
@@ -468,6 +495,18 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
-if (!localStorage.getItem("sc_aviso")) avisoSeguridad();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Primera vez: bienvenida unos segundos (o al tocar «Entrar») y luego la regla de seguridad con la aceptación del aviso.
+if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
+  const bv = $("#bienvenida"); bv.hidden = false;
+  let listo = false;
+  const seguir = () => { if (listo) return; listo = true; bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500); };
+  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 6000);
+}
+if ("serviceWorker" in navigator) {
+  // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
+  const habiaControl = !!navigator.serviceWorker.controller;
+  let recargado = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (habiaControl && !recargado) { recargado = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
+}
 })();

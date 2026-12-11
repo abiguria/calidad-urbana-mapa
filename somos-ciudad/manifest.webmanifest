@@ -1,7 +1,7 @@
 {
   "name": "SOMOS CIUDAD",
   "short_name": "SOMOS CIUDAD",
-  "description": "Reporta en tres toques lo que funciona y lo que falta en tu ciudad.",
+  "description": "La ciudad se construye entre todos. Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.",
   "lang": "es-GT",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,7 @@
 :root{
+  /* Marca: cambiar aquí cuando llegue el branding definitivo */
+  --marca-fondo:#111418; --marca-texto:#fff; --marca-acento:#37B24D;
+  --marca-fuente:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --tinta:#111418; --papel:#fff; --gris:#6b7280; --linea:#e5e7eb; --fondo:#f4f5f7; --texto2:#333;
   --boton:#111418; --boton-txt:#fff; --enlace-toast:#74c0fc;
   --sigue-bg:#fff4e6; --sigue-tx:#d9480f; --res-bg:#ebfbee; --res-tx:#2b8a3e;
@@ -40,6 +43,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .marca b{font-weight:900}
 .estado-red{font-size:12px;background:#f59f00;color:#111;padding:4px 8px;border-radius:99px}
 .btn-icono{width:40px;height:40px;border-radius:10px;font-size:22px;color:#fff}
+#btnTema{font-size:20px}
 
 .filtros{position:fixed;z-index:450;top:calc(var(--seg-top) + 62px);left:0;right:0;display:flex;gap:6px;
   padding:0 10px;overflow-x:auto;scrollbar-width:none}
@@ -159,3 +163,24 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 .leaflet-control-attribution{font-size:9px}
 .leaflet-top{top:calc(var(--seg-top) + 104px)}
+.nota-foto{font-size:12px;color:var(--gris);margin:6px 2px 0;line-height:1.35}
+.modal-caja a{color:#1c7ed6}
+
+/* Bienvenida */
+.bienvenida{position:fixed;inset:0;z-index:1000;background:var(--marca-fondo);color:var(--marca-texto);font-family:var(--marca-fuente);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--seg-top) + 24px) 28px calc(var(--seg-bot) + 24px);
+  text-align:center;transition:opacity .5s ease}
+.bienvenida.sale{opacity:0;pointer-events:none}
+.bv-centro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bv-puntos{display:flex;gap:10px;margin-bottom:26px}
+.bv-puntos i{width:18px;height:18px;border-radius:50%;background:var(--c);animation:latido 1.6s ease-in-out infinite}
+.bv-puntos i:nth-child(2){animation-delay:.12s}.bv-puntos i:nth-child(3){animation-delay:.24s}
+.bv-puntos i:nth-child(4){animation-delay:.36s}.bv-puntos i:nth-child(5){animation-delay:.48s}
+@keyframes latido{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}}
+.bv-marca{margin:0;font-size:clamp(38px,11vw,64px);font-weight:400;letter-spacing:.08em;line-height:1}
+.bv-marca b{font-weight:900}
+.bv-slogan{margin:18px 0 6px;font-size:clamp(20px,5.5vw,28px);font-weight:800}
+.bv-sub{margin:0;max-width:380px;opacity:.75;font-size:15px;line-height:1.45}
+.bv-entrar{background:var(--marca-texto);color:var(--marca-fondo);font-weight:800;font-size:18px;padding:14px 44px;border-radius:99px;margin-bottom:18px}
+.bv-legal{color:var(--marca-texto);opacity:.7;font-size:13px}
+@media (prefers-reduced-motion:reduce){.bv-puntos i{animation:none}}
