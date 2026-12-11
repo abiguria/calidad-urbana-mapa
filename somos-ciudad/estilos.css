@@ -180,7 +180,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-marca{margin:0;font-size:clamp(38px,11vw,64px);font-weight:400;letter-spacing:.08em;line-height:1}
 .bv-marca b{font-weight:900}
 .bv-slogan{margin:18px 0 6px;font-size:clamp(20px,5.5vw,28px);font-weight:800}
-.bv-sub{margin:0;max-width:340px;opacity:.75;font-size:15px;line-height:1.45}
+.bv-sub{margin:0;max-width:380px;opacity:.75;font-size:15px;line-height:1.45}
 .bv-entrar{background:var(--marca-texto);color:var(--marca-fondo);font-weight:800;font-size:18px;padding:14px 44px;border-radius:99px;margin-bottom:18px}
 .bv-legal{color:var(--marca-texto);opacity:.7;font-size:13px}
 @media (prefers-reduced-motion:reduce){.bv-puntos i{animation:none}}

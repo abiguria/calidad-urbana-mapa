@@ -500,7 +500,7 @@ if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   const bv = $("#bienvenida"); bv.hidden = false;
   let listo = false;
   const seguir = () => { if (listo) return; listo = true; bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500); };
-  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 4000);
+  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 6000);
 }
 if ("serviceWorker" in navigator) {
   // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
