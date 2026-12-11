@@ -1,8 +1,8 @@
 // SOMOS CIUDAD · service worker: app disponible sin señal y mosaicos del mapa ya vistos en caché.
-const VERSION = "sc-v0.2.1";
+const VERSION = "sc-v0.2.2";
 const APP = ["./", "index.html", "estilos.css", "app.js", "datos.js", "manifest.webmanifest",
   "vendor/leaflet.js", "vendor/leaflet.css", "app-icon-192.png", "app-icon-512.png", "icons/m-barrier.svg","icons/m-bicycle-share.svg","icons/m-bicycle.svg","icons/m-bridge.svg","icons/m-bus.svg","icons/m-caution.svg","icons/m-danger.svg","icons/m-drinking-water.svg","icons/m-entrance.svg","icons/m-information.svg","icons/m-landuse.svg","icons/m-natural.svg","icons/m-park-alt1.svg","icons/m-park.svg","icons/m-playground.svg","icons/m-racetrack-cycling.svg","icons/m-rail-light.svg","icons/m-school.svg","icons/m-shelter.svg","icons/m-toilet.svg","icons/m-town-hall.svg","icons/m-waste-basket.svg","icons/m-water.svg","icons/marker.svg","icons/t-bench.svg","icons/t-bicycle_structure.svg","icons/t-bulb.svg","icons/t-bulb3.svg","icons/t-kerb-lowered.svg","icons/t-pedestrian.svg","icons/t-pedestrian_crosswalk.svg","icons/t-sign_and_pedestrian.svg","icons/t-taxi_stand.svg","icons/t-transit.svg","icons/t-transit_shelter.svg","icons/t-utility_pole.svg","icons/t-waste.svg","icons/t-wheelchair.svg"];
-const MOSAICOS = "sc-mosaicos", MAX_MOSAICOS = 1500;
+const MOSAICOS = "sc-mosaicos-v2", MAX_MOSAICOS = 1500;
 
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
@@ -16,7 +16,7 @@ self.addEventListener("fetch", e => {
       const hit = await c.match(e.request); if (hit) return hit;
       try {
         const r = await fetch(e.request);
-        if (r.ok || r.type === "opaque") { c.put(e.request, r.clone()); recortar(c); }
+        if (r.ok) { c.put(e.request, r.clone()); recortar(c); } // nunca guardar errores (403, 429…)
         return r;
       } catch { return new Response("", { status: 504 }); }
     }));

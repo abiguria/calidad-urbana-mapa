@@ -53,7 +53,7 @@ let tema = localStorage.getItem("sc_tema") || "auto";
 const esOscuro = () => tema === "oscuro" || (tema === "auto" && OSCURO_MQ.matches);
 // Mapa base: teselas estándar de OpenStreetMap (sin clave). El modo oscuro se logra invirtiendo colores con CSS.
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  maxZoom: 19, crossOrigin: true, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(mapa);
 function aplicarTema() {
   document.documentElement.dataset.tema = tema;
@@ -469,5 +469,11 @@ async function cargarDemo() {
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
 if (!localStorage.getItem("sc_aviso")) avisoSeguridad();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
+  const habiaControl = !!navigator.serviceWorker.controller;
+  let recargado = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (habiaControl && !recargado) { recargado = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
+}
 })();
