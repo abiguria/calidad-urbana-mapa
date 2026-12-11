@@ -61,7 +61,7 @@ function aplicarTema() {
   document.documentElement.dataset.tema = tema;
   const osc = esOscuro();
   document.documentElement.classList.toggle("oscuro", osc);
-  document.querySelector('meta[name="theme-color"]').content = osc ? "#000000" : "#111418";
+  document.querySelector('meta[name="theme-color"]').content = osc ? "#0B1F3B" : "#F4EFE6";
   const b = document.getElementById("btnTema");
   if (b) { b.textContent = osc ? "☀" : "☾"; b.title = osc ? "Cambiar a modo claro" : "Cambiar a modo oscuro"; b.setAttribute("aria-label", b.title); }
 }
@@ -79,7 +79,7 @@ const ejesVisibles = new Set(C.ejes.map(e => e.id));
 function marcador(r) {
   const e = ejePorId[r.eje], c = catPorId[r.categoria], t = tipoPorId[r.tipo];
   const cls = ["mk", r.estado === "resuelto" ? "resuelto" : "", !r.remoto && r.sync !== "demo" && API ? "pendiente" : ""].join(" ");
-  const html = `<div class="${cls}" style="--c:${e.color};--t:${t.color}">${ico(c.ic)}<b>${t.marca}</b></div>`;
+  const html = `<div class="${cls}" style="--c:${e.color};--ci:${e.ci || "#fff"};--t:${t.color}">${ico(c.ic)}<b>${t.marca}</b></div>`;
   return L.marker([r.lat, r.lon], { icon: L.divIcon({ html, className: "", iconSize: [34, 34], iconAnchor: [17, 17] }) })
     .on("click", () => abrirDetalle(r.id));
 }
@@ -118,7 +118,7 @@ async function traerRemotos() {
 
 /* Filtros por eje */
 $("#filtros").innerHTML = C.ejes.map(e =>
-  `<button class="filtro" data-eje="${e.id}" style="--c:${e.color}">${ico(e.icono)}${esc(e.nombre.split(" ")[0])}</button>`).join("");
+  `<button class="filtro" data-eje="${e.id}" style="--c:${e.color};--ci:${e.ci || "#fff"}">${ico(e.icono)}${esc(e.nombre.split(" ")[0])}</button>`).join("");
 $("#filtros").onclick = ev => {
   const b = ev.target.closest(".filtro"); if (!b) return;
   const id = b.dataset.eje;
@@ -139,20 +139,22 @@ function alPosicion(p) {
 function dibujarYo() {
   const ll = [pos.lat, pos.lon];
   if (!yo) {
-    yo = L.marker(ll, { icon: L.divIcon({ html: '<div class="yo"></div>', className: "", iconSize: [18, 18] }), interactive: false, zIndexOffset: -100 }).addTo(mapa);
-    circulo = L.circle(ll, { radius: pos.precision, color: "#1c7ed6", weight: 1, fillOpacity: .08, interactive: false }).addTo(mapa);
+    yo = L.marker(ll, { icon: L.divIcon({ html: '<div class="yo"></div>', className: "", iconSize: [24, 24] }), interactive: false, zIndexOffset: 800 }).addTo(mapa);
+    circulo = L.circle(ll, { radius: pos.precision, color: "#0A58FF", weight: 2, opacity: .6, fillOpacity: .1, interactive: false }).addTo(mapa);
   } else { yo.setLatLng(ll); circulo.setLatLng(ll).setRadius(pos.precision || 0); }
+  yo.getElement()?.querySelector(".yo")?.classList.toggle("manual", !!pos.manual);
   if (primeraVez) { mapa.setView(ll, pos.precision > 2000 ? 13 : 17); primeraVez = false; }
   const g = $("#gps");
-  if (pos.manual) { g.textContent = "📍 Ubicación fijada a mano · cambiar"; g.className = "gps bien"; }
-  else { g.textContent = `GPS ±${pos.precision >= 1000 ? Math.round(pos.precision / 1000) + " km" : pos.precision + " m"}` + (pos.precision > PRECISION_MINIMA ? " · fijar a mano" : "");
-         g.className = "gps " + (pos.precision <= 25 ? "bien" : pos.precision > 60 ? "mal" : ""); }
+  if (pos.manual) { g.textContent = "📍 Ubicación fijada · cambiar"; g.className = "gps bien"; }
+  else { const t = pos.precision >= 1000 ? Math.round(pos.precision / 1000) + " km" : pos.precision + " m";
+         g.textContent = pos.precision > PRECISION_MINIMA ? `📍 Fijar mi ubicación (GPS ±${t})` : `GPS ±${t}`;
+         g.className = "gps " + (pos.precision <= 25 ? "bien" : pos.precision > PRECISION_MINIMA ? "mal" : ""); }
   revisarCercanos();
 }
 function alErrorGps(e) {
   const g = $("#gps"); g.className = "gps mal";
   if (pos?.manual) return;
-  g.textContent = e.code === 1 ? "Sin permiso de ubicación · fijar a mano" : "Sin GPS · fijar a mano";
+  g.textContent = e.code === 1 ? "📍 Fijar mi ubicación (sin permiso de GPS)" : "📍 Fijar mi ubicación (sin GPS)";
 }
 /* Tocar el indicador de GPS permite fijar la ubicación a mano */
 $("#gps").onclick = () => {
@@ -235,14 +237,14 @@ function mostrarPaso(n) {
   if (n === 1) {
     $("#hojaTitulo").textContent = "¿De qué se trata?";
     cuerpo.innerHTML = `<div class="rejilla ejes">${C.ejes.map(e =>
-      `<button class="tile" data-eje="${e.id}" style="--c:${e.color}">${ico(e.icono)}${esc(e.nombre)}</button>`).join("")}</div>`;
+      `<button class="tile" data-eje="${e.id}" style="--c:${e.color};--ci:${e.ci || "#fff"}">${ico(e.icono)}${esc(e.nombre)}</button>`).join("")}</div>`;
     cuerpo.onclick = ev => { const b = ev.target.closest("[data-eje]"); if (!b) return; borrador.eje = b.dataset.eje; mostrarPaso(2); };
   }
   if (n === 2) {
     const e = ejePorId[borrador.eje];
     $("#hojaTitulo").textContent = e.nombre;
     cuerpo.innerHTML = (e.aviso ? `<p class="aviso-eje">🚗✋ ${esc(e.aviso)}</p>` : "") + `<div class="rejilla">${e.categorias.map(c =>
-      `<button class="tile" data-cat="${c.id}" style="--c:${e.color}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
+      `<button class="tile" data-cat="${c.id}" style="--c:${e.color};--ci:${e.ci || "#fff"}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
     cuerpo.onclick = ev => { const b = ev.target.closest("[data-cat]"); if (!b) return; borrador.categoria = b.dataset.cat; mostrarPaso(3); };
   }
   if (n === 3) {
@@ -266,7 +268,7 @@ function pasoEnviar() {
   const e = ejePorId[borrador.eje], c = catPorId[borrador.categoria];
   $("#hojaTitulo").textContent = "Enviar";
   cuerpo.innerHTML = `
-    <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b>${esc(c.txt)}</b><small>${esc(textoUbicacion())}</small></div>
+    <div class="elegido" style="--c:${e.color};--ci:${e.ci || "#fff"}">${ico(c.ic)}<div><b>${esc(c.txt)}</b><small>${esc(textoUbicacion())}</small></div>
       <button class="ajustar" id="bAjustar">Ajustar</button></div>
     ${c.otro ? `<input class="comentario" id="iCom" maxlength="280" placeholder="¿Qué es? Descríbelo en pocas palabras" value="${esc(borrador.comentario)}">` : ""}
     <div class="enviar">${C.tipos.map(t =>
@@ -365,7 +367,7 @@ function abrirDetalle(id) {
   d.innerHTML = `
     <div class="hoja-cabeza"><span style="width:40px"></span><h2>${esc(c.txt)}</h2><button class="btn-cerrar" id="dCerrar">×</button></div>
     ${r.foto ? `<img class="det-foto" src="${URL.createObjectURL(r.foto)}" alt="Foto del reporte">` : r.foto_url ? `<img class="det-foto" src="${esc(r.foto_url)}" alt="Foto del reporte" loading="lazy">` : ""}
-    <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b style="color:${t.color}">${t.marca} ${esc(t.txt)}${r.gravedad ? ` · gravedad ${r.gravedad}` : ""}</b>
+    <div class="elegido" style="--c:${e.color};--ci:${e.ci || "#fff"}">${ico(c.ic)}<div><b style="color:${t.color}">${t.marca} ${esc(t.txt)}${r.gravedad ? ` · gravedad ${r.gravedad}` : ""}</b>
       <small>${esc(e.nombre)}${dist != null ? ` · a ${dist} m de ti` : ""}</small></div></div>
     <div class="det-datos">
       ${r.comentario ? `«${esc(r.comentario)}»<br>` : ""}
@@ -412,7 +414,7 @@ function revisarCercanos() {
     .map(r => ({ r, d: distancia(pos, r) })).filter(x => x.d <= RADIO_CERCA).sort((a, b) => a.d - b.d)[0];
   if (!cand) { chip.hidden = true; return; }
   const e = ejePorId[cand.r.eje], c = catPorId[cand.r.categoria];
-  chip.innerHTML = `<span class="ic" style="background:${e.color}"><i style="--svg:url(icons/${c.ic}.svg)"></i></span>
+  chip.innerHTML = `<span class="ic" style="background:${e.color};color:${e.ci || "#fff"}"><i style="--svg:url(icons/${c.ic}.svg)"></i></span>
     <span><b>¿Sigue ahí?</b> ${esc(c.txt)} a ${Math.round(cand.d)} m</span>`;
   chip.hidden = false; chip.onclick = () => abrirDetalle(cand.r.id);
 }
