@@ -1,0 +1,19 @@
+{
+  // SOMOS CIUDAD: app (archivos estáticos) + API en un solo Worker
+  "name": "somos-ciudad",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../somos-ciudad",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "somos-ciudad", "database_id": "REEMPLAZAR_EN_DESPLIEGUE", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [
+    { "binding": "FOTOS", "bucket_name": "somos-ciudad-fotos" }
+  ],
+  "vars": { "LIMITE_POR_HORA": "40" }
+  // Secreto: MOD_KEY (clave de moderación), se carga con `wrangler secret put MOD_KEY`
+}

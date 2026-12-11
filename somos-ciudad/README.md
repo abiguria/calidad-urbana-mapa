@@ -21,3 +21,10 @@ vendor/                           Leaflet
 ## Siguiente paso: servidor
 En `app.js`, `ENDPOINT` está en `null`, así que cada teléfono guarda solo sus reportes. Para un mapa compartido:
 Cloudflare Worker que recibe `POST multipart` (`reporte` JSON + `foto`), guarda en D1 y la foto en R2.
+
+## Servidor (Cloudflare) · v0.2
+La carpeta `somos-ciudad-api/` despliega **un solo Worker** que sirve la app y la API `/api` (D1 para reportes, R2 para fotos).
+Cada reporte entra como *pendiente*; solo lo aprobado en `moderar.html` aparece en el mapa de todos. Sus fotos se publican solo con «Aprobar»; «Aprobar sin foto» borra la foto.
+El despliegue es automático con GitHub Actions (`.github/workflows/desplegar-somos-ciudad.yml`) usando los secretos `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `MOD_KEY`.
+Prueba local: `cd somos-ciudad-api && npm install && echo 'MOD_KEY="prueba"' > .dev.vars && npm run dev`.
+En GitHub Pages la app sigue funcionando sin servidor (solo en el teléfono).
