@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SOMOS CIUDAD</title>
+<meta name="description" content="Reporta en tres toques lo que funciona y lo que falta en tu ciudad.">
+<meta name="theme-color" content="#111418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="app-icon-192.png">
+<link rel="apple-touch-icon" href="app-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div id="mapa"></div>
+
+<header class="barra">
+  <div class="marca"><b>SOMOS</b> CIUDAD</div>
+  <div class="estado-red" id="estadoRed" hidden>Sin señal: se guarda en tu teléfono</div>
+  <button class="btn-icono" id="btnMenu" aria-label="Menú">☰</button>
+</header>
+
+<div class="filtros" id="filtros"></div>
+
+<button class="chip-cerca" id="chipCerca" hidden></button>
+
+<div class="gps" id="gps">Buscando GPS…</div>
+<button class="btn-centrar" id="btnCentrar" aria-label="Ir a mi ubicación">◎</button>
+
+<button class="btn-reportar" id="btnReportar">
+  <span class="mas">+</span> Reportar
+</button>
+
+<!-- Modo ajustar ubicación -->
+<div class="mira" id="mira" hidden><div class="mira-punto"></div></div>
+<div class="ajustar-barra" id="ajustarBarra" hidden>
+  <span>Mueve el mapa hasta el punto exacto</span>
+  <button class="btn-primario" id="btnUsarPunto">Usar este punto</button>
+</div>
+
+<!-- Hoja de reporte -->
+<div class="velo" id="velo" hidden></div>
+<section class="hoja" id="hoja" hidden aria-live="polite">
+  <div class="hoja-cabeza">
+    <button class="btn-atras" id="btnAtras" aria-label="Atrás">‹</button>
+    <h2 id="hojaTitulo">¿De qué se trata?</h2>
+    <button class="btn-cerrar" id="btnCerrar" aria-label="Cerrar">×</button>
+  </div>
+  <div class="pasos"><i class="on"></i><i></i><i></i></div>
+  <div class="hoja-cuerpo" id="hojaCuerpo"></div>
+</section>
+
+<!-- Detalle de un reporte -->
+<section class="hoja" id="detalle" hidden></section>
+
+<!-- Menú -->
+<section class="hoja" id="menu" hidden></section>
+
+<!-- Aviso de seguridad -->
+<div class="modal" id="modal" hidden><div class="modal-caja" id="modalCaja"></div></div>
+
+<div class="toast" id="toast" hidden></div>
+
+<input type="file" id="inputFoto" accept="image/*" capture="environment" hidden>
+
+<script src="vendor/leaflet.js"></script>
+<script src="datos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

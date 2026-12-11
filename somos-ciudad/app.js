@@ -1,0 +1,406 @@
+/* SOMOS CIUDAD · prototipo PWA v0.1
+   Reporte en tres toques: eje → qué es → tipo (enviar). GPS y hora automáticos, foto opcional.
+   Los reportes se guardan en el teléfono (IndexedDB). Si se define ENDPOINT, se envían al servidor cuando hay señal. */
+(() => {
+"use strict";
+const ENDPOINT = null;               // p. ej. "https://api.somosciudad.gt/reportes" (Cloudflare Worker + D1 + R2)
+const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
+const RADIO_CERCA = 120;             // m para "¿sigue ahí?"
+const C = window.CATALOGO;
+const $ = s => document.querySelector(s);
+const ejePorId = Object.fromEntries(C.ejes.map(e => [e.id, e]));
+const catPorId = {}; C.ejes.forEach(e => e.categorias.forEach(c => catPorId[c.id] = { ...c, eje: e.id }));
+const tipoPorId = Object.fromEntries(C.tipos.map(t => [t.id, t]));
+
+const ico = (nombre, extra = "") => `<span class="ic ${extra}"><i style="--svg:url(icons/${nombre}.svg)"></i></span>`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+/* ---------- Participante anónimo ---------- */
+let participante = localStorage.getItem("sc_participante");
+if (!participante) { participante = uid(); localStorage.setItem("sc_participante", participante); }
+
+/* ---------- Base local (IndexedDB) ---------- */
+const db = {
+  _p: null,
+  abrir() {
+    return this._p ||= new Promise((ok, mal) => {
+      const r = indexedDB.open("somos-ciudad", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("reportes", { keyPath: "id" });
+      r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
+    });
+  },
+  async tx(modo, fn) {
+    const d = await this.abrir();
+    return new Promise((ok, mal) => {
+      const t = d.transaction("reportes", modo); const s = t.objectStore("reportes");
+      const res = fn(s); t.oncomplete = () => ok(res && res.result); t.onerror = () => mal(t.error);
+    });
+  },
+  todos() { return this.tx("readonly", s => s.getAll()); },
+  guardar(r) { return this.tx("readwrite", s => s.put(r)); },
+  borrar(id) { return this.tx("readwrite", s => s.delete(id)); },
+  vaciar() { return this.tx("readwrite", s => s.clear()); }
+};
+
+/* ---------- Mapa ---------- */
+const mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([14.6349, -90.5069], 14);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+  maxZoom: 20, subdomains: "abcd",
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © CARTO'
+}).addTo(mapa);
+const capa = L.layerGroup().addTo(mapa);
+let reportes = [];
+const ejesVisibles = new Set(C.ejes.map(e => e.id));
+
+function marcador(r) {
+  const e = ejePorId[r.eje], c = catPorId[r.categoria], t = tipoPorId[r.tipo];
+  const cls = ["mk", r.estado === "resuelto" ? "resuelto" : "", r.sync === "pendiente" && ENDPOINT ? "pendiente" : ""].join(" ");
+  const html = `<div class="${cls}" style="--c:${e.color};--t:${t.color}">${ico(c.ic)}<b>${t.marca}</b></div>`;
+  return L.marker([r.lat, r.lon], { icon: L.divIcon({ html, className: "", iconSize: [34, 34], iconAnchor: [17, 17] }) })
+    .on("click", () => abrirDetalle(r.id));
+}
+function pintar() {
+  capa.clearLayers();
+  reportes.filter(r => ejesVisibles.has(r.eje)).forEach(r => capa.addLayer(marcador(r)));
+  revisarCercanos();
+}
+async function recargar() { reportes = (await db.todos()).sort((a, b) => a.creado.localeCompare(b.creado)); pintar(); }
+
+/* Filtros por eje */
+$("#filtros").innerHTML = C.ejes.map(e =>
+  `<button class="filtro" data-eje="${e.id}" style="--c:${e.color}">${ico(e.icono)}${esc(e.nombre.split(" ")[0])}</button>`).join("");
+$("#filtros").onclick = ev => {
+  const b = ev.target.closest(".filtro"); if (!b) return;
+  const id = b.dataset.eje;
+  ejesVisibles.has(id) ? ejesVisibles.delete(id) : ejesVisibles.add(id);
+  b.classList.toggle("off", !ejesVisibles.has(id)); pintar();
+};
+
+/* ---------- GPS ---------- */
+let pos = null, yo = null, circulo = null, primeraVez = true;
+function alPosicion(p) {
+  pos = { lat: p.coords.latitude, lon: p.coords.longitude, precision: Math.round(p.coords.accuracy),
+          velocidad: p.coords.speed, t: Date.now() };
+  const ll = [pos.lat, pos.lon];
+  if (!yo) {
+    yo = L.marker(ll, { icon: L.divIcon({ html: '<div class="yo"></div>', className: "", iconSize: [18, 18] }), interactive: false, zIndexOffset: -100 }).addTo(mapa);
+    circulo = L.circle(ll, { radius: pos.precision, color: "#1c7ed6", weight: 1, fillOpacity: .08, interactive: false }).addTo(mapa);
+  } else { yo.setLatLng(ll); circulo.setLatLng(ll).setRadius(pos.precision); }
+  if (primeraVez) { mapa.setView(ll, 17); primeraVez = false; }
+  const g = $("#gps"); g.textContent = `GPS ±${pos.precision} m`; g.className = "gps " + (pos.precision <= 25 ? "bien" : pos.precision > 60 ? "mal" : "");
+  revisarCercanos();
+}
+function alErrorGps(e) {
+  const g = $("#gps"); g.className = "gps mal";
+  g.textContent = e.code === 1 ? "Activa el permiso de ubicación" : "Sin GPS: puedes marcar el punto a mano";
+}
+if ("geolocation" in navigator) navigator.geolocation.watchPosition(alPosicion, alErrorGps, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+else alErrorGps({ code: 0 });
+$("#btnCentrar").onclick = () => pos ? mapa.setView([pos.lat, pos.lon], 18) : toast("Todavía no hay señal de GPS");
+
+/* ---------- Red ---------- */
+function estadoRed() { $("#estadoRed").hidden = navigator.onLine; if (navigator.onLine) sincronizar(); }
+addEventListener("online", estadoRed); addEventListener("offline", estadoRed);
+
+/* ---------- Toast ---------- */
+let toastT;
+function toast(msg, accion, fn, ms = 4000) {
+  const t = $("#toast"); t.innerHTML = `<span>${esc(msg)}</span>` + (accion ? `<button>${esc(accion)}</button>` : "");
+  t.hidden = false; if (accion) t.querySelector("button").onclick = () => { t.hidden = true; fn(); };
+  clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms);
+}
+
+/* ---------- Modal ---------- */
+function modal(html) { $("#modalCaja").innerHTML = html; $("#modal").hidden = false; return $("#modalCaja"); }
+const cerrarModal = () => $("#modal").hidden = true;
+
+function avisoSeguridad(despues) {
+  const m = modal(`<div class="grande">🚗✋</div><h2>Nunca reportes manejando</h2>
+    <p>Reporta si vas a pie, en bici detenido, de pasajero, o con el vehículo estacionado. Ningún reporte vale un accidente.</p>
+    <p><b>Cómo funciona:</b> toca <b>Reportar</b>, elige el tema, el ícono y si es un problema, algo que funciona bien o una propuesta. El GPS y la hora se guardan solos. La foto es opcional, pero ayuda mucho.</p>
+    <p style="font-size:13px;color:#666">No fotografíes caras ni placas. Tus reportes son anónimos.</p>
+    <div class="acciones"><button class="btn-primario" id="mOk">Entendido</button></div>`);
+  m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", "1"); cerrarModal(); despues && despues(); };
+}
+function siVaManejando(seguir) {
+  const reciente = pos && Date.now() - pos.t < 15000;
+  if (!(reciente && pos.velocidad != null && pos.velocidad > VELOCIDAD_VEHICULO)) return seguir();
+  const m = modal(`<div class="grande">⚠️</div><h2>Parece que vas en vehículo</h2>
+    <p>Vas a unos ${Math.round(pos.velocidad * 3.6)} km/h. Si estás manejando, reporta cuando te detengas.</p>
+    <div class="acciones"><button class="btn-primario" id="mPas">Soy pasajero o estoy detenido</button>
+    <button class="btn-sec" id="mNo">Lo hago después</button></div>`);
+  m.querySelector("#mPas").onclick = () => { cerrarModal(); seguir(); };
+  m.querySelector("#mNo").onclick = cerrarModal;
+}
+
+/* ---------- Flujo de reporte ---------- */
+let borrador = null, paso = 0;
+const hoja = $("#hoja"), cuerpo = $("#hojaCuerpo");
+
+function abrirHoja() { $("#toast").hidden = true; $("#velo").hidden = false; hoja.hidden = false; }
+function cerrarHoja() { $("#velo").hidden = true; hoja.hidden = true; $("#detalle").hidden = true; $("#menu").hidden = true; }
+$("#velo").onclick = () => { cerrarHoja(); borrador = null; };
+$("#btnCerrar").onclick = () => { cerrarHoja(); borrador = null; };
+$("#btnAtras").onclick = () => { if (paso > 1) mostrarPaso(paso - 1); else { cerrarHoja(); borrador = null; } };
+
+$("#btnReportar").onclick = () => {
+  const empezar = () => siVaManejando(() => {
+    borrador = { id: uid(), creado: new Date().toISOString(), participante, version: C.version,
+      lat: pos?.lat ?? mapa.getCenter().lat, lon: pos?.lon ?? mapa.getCenter().lng,
+      precision: pos?.precision ?? null, ubicacion: pos ? "gps" : "manual",
+      eje: null, categoria: null, tipo: null, gravedad: null, afecta: [], comentario: "", foto: null,
+      estado: "activo", sigue: 0, resuelto: 0, ultimaConfirmacion: null, misVotos: {}, sync: "pendiente" };
+    abrirHoja(); mostrarPaso(1);
+    if (!pos) toast("Sin GPS todavía: revisa el punto con «Ajustar»", null, null, 5000);
+  });
+  localStorage.getItem("sc_aviso") ? empezar() : avisoSeguridad(empezar);
+};
+
+function marcarPasos(n) { document.querySelectorAll(".pasos i").forEach((i, k) => i.classList.toggle("on", k < n)); }
+
+function mostrarPaso(n) {
+  paso = n; marcarPasos(n); cuerpo.scrollTop = 0;
+  if (n === 1) {
+    $("#hojaTitulo").textContent = "¿De qué se trata?";
+    cuerpo.innerHTML = `<div class="rejilla ejes">${C.ejes.map(e =>
+      `<button class="tile" data-eje="${e.id}" style="--c:${e.color}">${ico(e.icono)}${esc(e.nombre)}</button>`).join("")}</div>`;
+    cuerpo.onclick = ev => { const b = ev.target.closest("[data-eje]"); if (!b) return; borrador.eje = b.dataset.eje; mostrarPaso(2); };
+  }
+  if (n === 2) {
+    const e = ejePorId[borrador.eje];
+    $("#hojaTitulo").textContent = e.nombre;
+    cuerpo.innerHTML = `<div class="rejilla">${e.categorias.map(c =>
+      `<button class="tile" data-cat="${c.id}" style="--c:${e.color}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
+    cuerpo.onclick = ev => { const b = ev.target.closest("[data-cat]"); if (!b) return; borrador.categoria = b.dataset.cat; mostrarPaso(3); };
+  }
+  if (n === 3) pasoEnviar();
+}
+
+function textoUbicacion() {
+  if (borrador.ubicacion === "manual") return "Punto marcado a mano";
+  return borrador.precision != null ? `GPS ±${borrador.precision} m` : "Sin GPS";
+}
+
+function pasoEnviar() {
+  const e = ejePorId[borrador.eje], c = catPorId[borrador.categoria];
+  $("#hojaTitulo").textContent = "Enviar";
+  cuerpo.innerHTML = `
+    <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b>${esc(c.txt)}</b><small>${esc(textoUbicacion())}</small></div>
+      <button class="ajustar" id="bAjustar">Ajustar</button></div>
+    <div class="enviar">${C.tipos.map(t =>
+      `<button class="btn-enviar" data-tipo="${t.id}" style="--c:${t.color}"><span class="marca-tipo">${t.marca}</span>${esc(t.txt)}<small>Enviar</small></button>`).join("")}</div>
+    <div class="opcional">
+      <h3>Opcional, antes de enviar</h3>
+      <button class="btn-foto" id="bFoto">${borrador.foto ? `<img src="${URL.createObjectURL(borrador.foto)}" alt="">Cambiar foto` : "📷 Agregar foto"}</button>
+      <h3>Si es problema, ¿qué tan grave?</h3>
+      <div class="fila" id="fGrav">${C.gravedad.map(g =>
+        `<button class="pill g${g.id} ${borrador.gravedad === g.id ? "on" : ""}" data-g="${g.id}">${g.id} · ${esc(g.txt)}</button>`).join("")}</div>
+      <h3>¿A quién afecta más?</h3>
+      <div class="fila" id="fAfecta">${C.afecta.map(a =>
+        `<button class="pill ${borrador.afecta.includes(a.id) ? "on" : ""}" data-a="${a.id}">${esc(a.txt)}</button>`).join("")}</div>
+      <h3>Comentario</h3>
+      <input class="comentario" id="iCom" maxlength="280" placeholder="Nombre del lugar o detalle corto" value="${esc(borrador.comentario)}">
+    </div>
+    <p class="nota">Se guarda con fecha, hora y ubicación. Anónimo.</p>`;
+  cuerpo.onclick = ev => {
+    const t = ev.target;
+    const bt = t.closest("[data-tipo]"); if (bt) return enviar(bt.dataset.tipo);
+    const g = t.closest("[data-g]");
+    if (g) { const v = +g.dataset.g; borrador.gravedad = borrador.gravedad === v ? null : v;
+      document.querySelectorAll("#fGrav .pill").forEach(p => p.classList.toggle("on", +p.dataset.g === borrador.gravedad)); }
+    const a = t.closest("[data-a]");
+    if (a) { const id = a.dataset.a, i = borrador.afecta.indexOf(id); i < 0 ? borrador.afecta.push(id) : borrador.afecta.splice(i, 1); a.classList.toggle("on"); }
+    if (t.closest("#bFoto")) $("#inputFoto").click();
+    if (t.closest("#bAjustar")) modoAjustar();
+  };
+  $("#iCom").oninput = ev => borrador.comentario = ev.target.value;
+}
+
+/* Foto: se reduce a 1280 px JPEG y se descartan metadatos (EXIF) al pasar por canvas */
+$("#inputFoto").onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f || !borrador) return;
+  try { borrador.foto = await reducirFoto(f, 1280, .78); } catch { borrador.foto = f; }
+  pasoEnviar();
+};
+async function reducirFoto(file, max, q) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+  return new Promise(ok => cv.toBlob(ok, "image/jpeg", q));
+}
+
+/* Ajustar ubicación con mira central */
+function modoAjustar() {
+  hoja.hidden = true; $("#velo").hidden = true;
+  ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = true);
+  $("#mira").hidden = false; $("#ajustarBarra").hidden = false;
+  mapa.setView([borrador.lat, borrador.lon], Math.max(mapa.getZoom(), 18));
+}
+$("#btnUsarPunto").onclick = () => {
+  const c = mapa.getCenter(); borrador.lat = c.lat; borrador.lon = c.lng; borrador.ubicacion = "manual";
+  ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = false);
+  $("#mira").hidden = true; $("#ajustarBarra").hidden = true; abrirHoja(); pasoEnviar();
+};
+
+async function enviar(tipo) {
+  borrador.tipo = tipo;
+  if (tipo !== "problema") borrador.gravedad = null;
+  const r = borrador; borrador = null;
+  await db.guardar(r); cerrarHoja(); await recargar();
+  toast(navigator.onLine && ENDPOINT ? "¡Enviado! Gracias por tu aporte" : "Guardado. Gracias por tu aporte", "Deshacer",
+    async () => { await db.borrar(r.id); await recargar(); toast("Reporte borrado"); }, 6000);
+  sincronizar();
+}
+
+/* ---------- Detalle y validación "sigue ahí / ya se resolvió" ---------- */
+const fecha = iso => new Date(iso).toLocaleString("es-GT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function distancia(a, b) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
+  return 2 * R * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2));
+}
+
+function abrirDetalle(id) {
+  const r = reportes.find(x => x.id === id); if (!r) return;
+  const e = ejePorId[r.eje], c = catPorId[r.categoria], t = tipoPorId[r.tipo];
+  const d = $("#detalle");
+  const yaVoto = r.misVotos?.[participante];
+  const dist = pos ? Math.round(distancia(pos, r)) : null;
+  d.innerHTML = `
+    <div class="hoja-cabeza"><span style="width:40px"></span><h2>${esc(c.txt)}</h2><button class="btn-cerrar" id="dCerrar">×</button></div>
+    ${r.foto ? `<img class="det-foto" src="${URL.createObjectURL(r.foto)}" alt="Foto del reporte">` : ""}
+    <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b style="color:${t.color}">${t.marca} ${esc(t.txt)}${r.gravedad ? ` · gravedad ${r.gravedad}` : ""}</b>
+      <small>${esc(e.nombre)}${dist != null ? ` · a ${dist} m de ti` : ""}</small></div></div>
+    <div class="det-datos">
+      ${r.comentario ? `«${esc(r.comentario)}»<br>` : ""}
+      ${r.afecta.length ? `Afecta a: ${r.afecta.map(a => esc(C.afecta.find(x => x.id === a)?.txt)).join(", ")}<br>` : ""}
+      Reportado: <b>${fecha(r.creado)}</b> · ${r.ubicacion === "manual" ? "punto a mano" : `GPS ±${r.precision ?? "?"} m`}<br>
+      Confirmaciones: <b>${r.sigue}</b> sigue ahí · <b>${r.resuelto}</b> ya se resolvió${r.ultimaConfirmacion ? ` · última ${fecha(r.ultimaConfirmacion)}` : ""}<br>
+      ${r.estado === "resuelto" ? "<b>Marcado como resuelto</b>" : ""}
+    </div>
+    ${yaVoto ? `<p class="nota">Ya confirmaste este reporte (${yaVoto === "sigue" ? "sigue ahí" : "ya se resolvió"}).</p>` :
+      `<div class="validar"><button class="v-sigue" data-v="sigue">Sigue ahí</button><button class="v-resuelto" data-v="resuelto">Ya se resolvió</button></div>`}
+    <div class="menu-lista" style="margin-top:12px"><button class="peligro" id="dBorrar">Borrar este reporte</button></div>`;
+  $("#toast").hidden = true; $("#velo").hidden = false; d.hidden = false;
+  d.querySelector("#dCerrar").onclick = cerrarHoja;
+  d.querySelectorAll("[data-v]").forEach(b => b.onclick = () => validar(r, b.dataset.v));
+  d.querySelector("#dBorrar").onclick = async () => { await db.borrar(r.id); cerrarHoja(); await recargar(); toast("Reporte borrado"); };
+}
+
+async function validar(r, voto) {
+  r.misVotos = r.misVotos || {}; r.misVotos[participante] = voto;
+  r[voto] += 1; r.ultimaConfirmacion = new Date().toISOString(); r.sync = "pendiente";
+  if (r.resuelto >= 2 && r.resuelto > r.sigue) r.estado = "resuelto";
+  if (voto === "resuelto" && r.participante === participante) r.estado = "resuelto"; // quien lo reportó puede cerrarlo
+  if (voto === "sigue") r.estado = "activo";
+  await db.guardar(r); cerrarHoja(); await recargar();
+  toast(voto === "sigue" ? "Gracias, confirmado que sigue ahí" : "Gracias, anotado como resuelto");
+  sincronizar();
+}
+
+/* Aviso de reportes cercanos para confirmar (estilo Waze) */
+function revisarCercanos() {
+  const chip = $("#chipCerca");
+  if (!pos || !hoja.hidden) { chip.hidden = true; return; }
+  const cand = reportes
+    .filter(r => r.tipo === "problema" && r.estado === "activo" && !r.misVotos?.[participante] && r.participante !== participante)
+    .map(r => ({ r, d: distancia(pos, r) })).filter(x => x.d <= RADIO_CERCA).sort((a, b) => a.d - b.d)[0];
+  if (!cand) { chip.hidden = true; return; }
+  const e = ejePorId[cand.r.eje], c = catPorId[cand.r.categoria];
+  chip.innerHTML = `<span class="ic" style="background:${e.color}"><i style="--svg:url(icons/${c.ic}.svg)"></i></span>
+    <span><b>¿Sigue ahí?</b> ${esc(c.txt)} a ${Math.round(cand.d)} m</span>`;
+  chip.hidden = false; chip.onclick = () => abrirDetalle(cand.r.id);
+}
+
+/* ---------- Sincronización (lista para Cloudflare; apagada sin ENDPOINT) ---------- */
+let sincronizando = false;
+async function sincronizar() {
+  if (!ENDPOINT || !navigator.onLine || sincronizando) return;
+  sincronizando = true;
+  try {
+    for (const r of reportes.filter(x => x.sync === "pendiente")) {
+      const fd = new FormData();
+      const { foto, misVotos, ...datos } = r;
+      fd.append("reporte", JSON.stringify(datos));
+      if (foto) fd.append("foto", foto, r.id + ".jpg");
+      const res = await fetch(ENDPOINT, { method: "POST", body: fd });
+      if (!res.ok) break;
+      r.sync = "enviado"; await db.guardar(r);
+    }
+  } catch { /* se reintenta al volver la señal */ }
+  sincronizando = false; recargar();
+}
+
+/* ---------- Menú ---------- */
+$("#btnMenu").onclick = () => {
+  const mios = reportes.filter(r => r.participante === participante).length;
+  const prob = reportes.filter(r => r.tipo === "problema" && r.estado === "activo").length;
+  const m = $("#menu");
+  m.innerHTML = `
+    <div class="hoja-cabeza"><span style="width:40px"></span><h2>SOMOS CIUDAD</h2><button class="btn-cerrar" id="mCerrar">×</button></div>
+    <div class="cifras"><div><b>${reportes.length}</b>reportes</div><div><b>${mios}</b>tuyos</div><div><b>${prob}</b>problemas activos</div></div>
+    <div class="menu-lista">
+      <button id="mExportar">Descargar reportes (GeoJSON)</button>
+      <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
+      <button id="mAviso">Cómo reportar y regla de seguridad</button>
+      <button id="mDemo">Cargar 12 reportes de ejemplo cerca de mí</button>
+      <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
+    </div>
+    <p class="nota">Prototipo v${C.version}. ${ENDPOINT ? "Conectado al servidor." : "Los reportes se guardan solo en este teléfono."}<br>
+    Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap · CARTO.</p>`;
+  $("#velo").hidden = false; m.hidden = false;
+  m.querySelector("#mCerrar").onclick = cerrarHoja;
+  m.querySelector("#mExportar").onclick = () => exportar(false);
+  m.querySelector("#mExportarFotos").onclick = () => exportar(true);
+  m.querySelector("#mAviso").onclick = () => { cerrarHoja(); avisoSeguridad(); };
+  m.querySelector("#mDemo").onclick = async () => { await cargarDemo(); cerrarHoja(); };
+  m.querySelector("#mBorrar").onclick = () => {
+    const c = modal(`<h2>¿Borrar todo?</h2><p>Se borran los ${reportes.length} reportes guardados en este teléfono. No se puede deshacer.</p>
+      <div class="acciones"><button class="btn-primario" style="background:#e03131" id="bSi">Borrar todo</button><button class="btn-sec" id="bNo">Cancelar</button></div>`);
+    c.querySelector("#bSi").onclick = async () => { await db.vaciar(); cerrarModal(); cerrarHoja(); await recargar(); toast("Listo, se borró todo"); };
+    c.querySelector("#bNo").onclick = cerrarModal;
+  };
+};
+
+const aBase64 = blob => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+async function exportar(conFotos) {
+  const features = [];
+  for (const r of reportes) {
+    const { foto, misVotos, lat, lon, ...p } = r;
+    const c = catPorId[r.categoria];
+    p.categoria_txt = c.txt; p.eje_txt = ejePorId[r.eje].nombre; p.osm = c.osm; p.tiene_foto = !!foto;
+    if (conFotos && foto) p.foto = await aBase64(foto);
+    features.push({ type: "Feature", geometry: { type: "Point", coordinates: [+lon.toFixed(7), +lat.toFixed(7)] }, properties: p });
+  }
+  const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features }, null, conFotos ? 0 : 1)], { type: "application/geo+json" });
+  const nombre = `somos-ciudad-${new Date().toISOString().slice(0, 10)}${conFotos ? "-con-fotos" : ""}.geojson`;
+  const file = new File([blob], nombre, { type: "application/geo+json" });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: nombre }); return; } catch {} }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
+}
+
+/* Datos de ejemplo para ver el mapa lleno (marcados como demo) */
+async function cargarDemo() {
+  const base = pos || { lat: mapa.getCenter().lat, lon: mapa.getCenter().lng };
+  const combos = [["servicios", "bache", "problema", 3], ["caminar", "banqueta", "problema", 2], ["caminar", "cruce", "funciona"],
+    ["transporte", "parada_informal", "problema", 2], ["transporte", "parada", "funciona"], ["verde", "arbol", "funciona"],
+    ["verde", "lote", "propuesta"], ["servicios", "luminaria", "problema", 2], ["bici", "peligro_bici", "problema", 3],
+    ["servicios", "basura", "problema", 1], ["caminar", "obstaculo", "problema", 2], ["bici", "ciclovia", "propuesta"]];
+  const otro = "demo-" + uid();
+  for (const [eje, cat, tipo, g] of combos) {
+    const ang = Math.random() * 2 * Math.PI, d = 30 + Math.random() * 350;
+    await db.guardar({ id: uid(), creado: new Date(Date.now() - Math.random() * 6e8).toISOString(), participante: otro, version: C.version,
+      lat: base.lat + d * Math.cos(ang) / 111320, lon: base.lon + d * Math.sin(ang) / (111320 * Math.cos(base.lat * Math.PI / 180)),
+      precision: 8, ubicacion: "gps", eje, categoria: cat, tipo, gravedad: g || null, afecta: [], comentario: "Ejemplo inventado",
+      foto: null, estado: "activo", sigue: Math.floor(Math.random() * 4), resuelto: 0, ultimaConfirmacion: null, misVotos: {}, sync: "demo", demo: true });
+  }
+  await recargar(); toast("Se cargaron 12 ejemplos (dicen «Ejemplo inventado»)");
+}
+
+/* ---------- Arranque ---------- */
+estadoRed(); recargar();
+if (!localStorage.getItem("sc_aviso")) avisoSeguridad();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
