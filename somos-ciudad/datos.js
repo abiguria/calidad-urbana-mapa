@@ -1,0 +1,68 @@
+// SOMOS CIUDAD: catálogo de ejes y categorías (versión 0.1 del prototipo).
+// Cada categoría: id, texto corto bajo el ícono, ícono (Maki "m-" o Temaki "t-"), etiqueta OSM cuando existe.
+window.CATALOGO = {
+  version: "0.1",
+  ejes: [
+    { id: "caminar", nombre: "Caminar", color: "#E8590C", icono: "t-pedestrian", categorias: [
+      { id: "banqueta", txt: "Banqueta mala o sin banqueta", ic: "t-pedestrian", osm: "sidewalk=no / smoothness=bad" },
+      { id: "obstaculo", txt: "Obstáculo en banqueta", ic: "m-barrier", osm: null },
+      { id: "cruce", txt: "Cruce peatonal", ic: "t-pedestrian_crosswalk", osm: "highway=crossing" },
+      { id: "pasarela", txt: "Pasarela o desnivel", ic: "m-bridge", osm: "highway=footway + bridge/tunnel" },
+      { id: "escalinata", txt: "Escalinata o pasaje", ic: "m-entrance", osm: "highway=steps" },
+      { id: "rampa", txt: "Rampa o bordillo", ic: "t-kerb-lowered", osm: "kerb=lowered/raised" },
+      { id: "oscuro", txt: "Tramo oscuro de noche", ic: "t-bulb3", osm: "lit=no" },
+      { id: "peatonal", txt: "Calle peatonal o paseo", ic: "t-sign_and_pedestrian", osm: "highway=pedestrian" },
+      { id: "senal", txt: "Señalización y orientación", ic: "m-information", osm: "information=board/map" }
+    ]},
+    { id: "bici", nombre: "Bici y micromovilidad", color: "#0CA678", icono: "m-bicycle", categorias: [
+      { id: "ciclovia", txt: "Ciclovía o carril bici", ic: "m-bicycle", osm: "highway=cycleway" },
+      { id: "parqueo_bici", txt: "Parqueo de bicis", ic: "t-bicycle_structure", osm: "amenity=bicycle_parking" },
+      { id: "renta_bici", txt: "Bici pública o renta", ic: "m-bicycle-share", osm: "amenity=bicycle_rental" },
+      { id: "peligro_bici", txt: "Punto peligroso para bici", ic: "m-danger", osm: null },
+      { id: "ruta_bici", txt: "Ruta usada sin infraestructura", ic: "m-racetrack-cycling", osm: null }
+    ]},
+    { id: "transporte", nombre: "Transporte público", color: "#1C7ED6", icono: "m-bus", categorias: [
+      { id: "parada", txt: "Parada de bus", ic: "t-transit_shelter", osm: "highway=bus_stop" },
+      { id: "parada_informal", txt: "Parada informal", ic: "m-bus", osm: null },
+      { id: "estacion", txt: "Estación (Transmetro, TuBus)", ic: "t-transit", osm: "public_transport=station" },
+      { id: "conexion", txt: "Punto de conexión", ic: "t-taxi_stand", osm: "amenity=taxi / parking" },
+      { id: "espera", txt: "Esperan sin sombra o en la calle", ic: "m-shelter", osm: null }
+    ]},
+    { id: "verde", nombre: "Espacios verdes y públicos", color: "#37B24D", icono: "m-park", categorias: [
+      { id: "arbol", txt: "Árbol", ic: "m-park", osm: "natural=tree" },
+      { id: "parque", txt: "Parque o plaza", ic: "m-park-alt1", osm: "leisure=park / place=square" },
+      { id: "juegos", txt: "Juegos infantiles", ic: "m-playground", osm: "leisure=playground" },
+      { id: "banca", txt: "Banca", ic: "t-bench", osm: "amenity=bench" },
+      { id: "descuidada", txt: "Área verde descuidada", ic: "m-natural", osm: null },
+      { id: "lote", txt: "Lote con potencial público", ic: "m-landuse", osm: null }
+    ]},
+    { id: "servicios", nombre: "Servicios públicos", color: "#7048E8", icono: "m-town-hall", categorias: [
+      { id: "luminaria", txt: "Luminaria", ic: "t-bulb", osm: "highway=street_lamp" },
+      { id: "drenaje", txt: "Tragante o inundación", ic: "m-water", osm: "manhole=drain" },
+      { id: "basurero", txt: "Basurero", ic: "m-waste-basket", osm: "amenity=waste_basket" },
+      { id: "basura", txt: "Basura acumulada", ic: "t-waste", osm: null },
+      { id: "bache", txt: "Bache", ic: "m-caution", osm: null },
+      { id: "poste", txt: "Poste y cableado", ic: "t-utility_pole", osm: "power=pole / man_made=utility_pole" },
+      { id: "agua", txt: "Agua potable o chorro", ic: "m-drinking-water", osm: "amenity=drinking_water" },
+      { id: "bano", txt: "Baño público", ic: "m-toilet", osm: "amenity=toilets" },
+      { id: "servicio", txt: "Escuela, salud o mercado", ic: "m-school", osm: "amenity=school/clinic/marketplace" }
+    ]}
+  ],
+  tipos: [
+    { id: "problema", txt: "Problema", color: "#E03131", marca: "!" },
+    { id: "funciona", txt: "Funciona bien", color: "#2F9E44", marca: "✓" },
+    { id: "propuesta", txt: "Propuesta", color: "#F59F00", marca: "+" }
+  ],
+  gravedad: [
+    { id: 1, txt: "Molesta" },
+    { id: 2, txt: "Dificulta el paso" },
+    { id: 3, txt: "Peligroso o lo impide" }
+  ],
+  afecta: [
+    { id: "peaton", txt: "Peatón" },
+    { id: "silla", txt: "Silla de ruedas o carriola" },
+    { id: "ciclista", txt: "Ciclista" },
+    { id: "bus", txt: "Usuario de bus" },
+    { id: "ninos_mayores", txt: "Niños o adultos mayores" }
+  ]
+};
