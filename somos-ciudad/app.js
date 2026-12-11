@@ -45,10 +45,22 @@ const db = {
 
 /* ---------- Mapa ---------- */
 const mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([14.6349, -90.5069], 14);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-  maxZoom: 20, subdomains: "abcd",
-  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © CARTO'
+/* Tema claro / oscuro: "auto" sigue al teléfono; se puede fijar desde el menú */
+const OSCURO_MQ = matchMedia("(prefers-color-scheme: dark)");
+let tema = localStorage.getItem("sc_tema") || "auto";
+const esOscuro = () => tema === "oscuro" || (tema === "auto" && OSCURO_MQ.matches);
+// Mapa base: teselas estándar de OpenStreetMap (sin clave). El modo oscuro se logra invirtiendo colores con CSS.
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(mapa);
+function aplicarTema() {
+  document.documentElement.dataset.tema = tema;
+  const osc = esOscuro();
+  document.documentElement.classList.toggle("oscuro", osc);
+  document.querySelector('meta[name="theme-color"]').content = osc ? "#000000" : "#111418";
+}
+OSCURO_MQ.addEventListener?.("change", aplicarTema);
+aplicarTema();
 const capa = L.layerGroup().addTo(mapa);
 let reportes = [];
 const ejesVisibles = new Set(C.ejes.map(e => e.id));
@@ -340,6 +352,8 @@ $("#btnMenu").onclick = () => {
   const m = $("#menu");
   m.innerHTML = `
     <div class="hoja-cabeza"><span style="width:40px"></span><h2>SOMOS CIUDAD</h2><button class="btn-cerrar" id="mCerrar">×</button></div>
+    <div class="temas" id="mTemas">${[["auto","Automático"],["claro","Claro"],["oscuro","Oscuro"]].map(([id, t]) =>
+      `<button data-tema="${id}" class="${tema === id ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="cifras"><div><b>${reportes.length}</b>reportes</div><div><b>${mios}</b>tuyos</div><div><b>${prob}</b>problemas activos</div></div>
     <div class="menu-lista">
       <button id="mExportar">Descargar reportes (GeoJSON)</button>
@@ -349,9 +363,14 @@ $("#btnMenu").onclick = () => {
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
     <p class="nota">Prototipo v${C.version}. ${ENDPOINT ? "Conectado al servidor." : "Los reportes se guardan solo en este teléfono."}<br>
-    Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap · CARTO.</p>`;
+    Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
+  m.querySelector("#mTemas").onclick = ev => {
+    const b = ev.target.closest("[data-tema]"); if (!b) return;
+    tema = b.dataset.tema; localStorage.setItem("sc_tema", tema); aplicarTema();
+    m.querySelectorAll("#mTemas button").forEach(x => x.classList.toggle("on", x === b));
+  };
   m.querySelector("#mExportar").onclick = () => exportar(false);
   m.querySelector("#mExportarFotos").onclick = () => exportar(true);
   m.querySelector("#mAviso").onclick = () => { cerrarHoja(); avisoSeguridad(); };
