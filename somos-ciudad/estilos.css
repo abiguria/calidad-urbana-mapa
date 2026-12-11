@@ -190,3 +190,5 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .gps{cursor:pointer}
 .ajustar-barra{flex-wrap:wrap}
 .aviso-eje{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--sigue-bg);color:var(--sigue-tx);font-weight:700;font-size:14px}
+.comentario.falta{border:2px solid #e03131}
+#hojaCuerpo > .comentario{margin-bottom:4px}

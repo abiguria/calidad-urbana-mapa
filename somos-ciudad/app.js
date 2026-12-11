@@ -268,6 +268,7 @@ function pasoEnviar() {
   cuerpo.innerHTML = `
     <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b>${esc(c.txt)}</b><small>${esc(textoUbicacion())}</small></div>
       <button class="ajustar" id="bAjustar">Ajustar</button></div>
+    ${c.otro ? `<input class="comentario" id="iCom" maxlength="280" placeholder="¿Qué es? Descríbelo en pocas palabras" value="${esc(borrador.comentario)}">` : ""}
     <div class="enviar">${C.tipos.map(t =>
       `<button class="btn-enviar" data-tipo="${t.id}" style="--c:${t.color}"><span class="marca-tipo">${t.marca}</span>${esc(t.txt)}<small>Enviar</small></button>`).join("")}</div>
     <div class="opcional">
@@ -280,8 +281,8 @@ function pasoEnviar() {
       <h3>¿A quién afecta más?</h3>
       <div class="fila" id="fAfecta">${C.afecta.map(a =>
         `<button class="pill ${borrador.afecta.includes(a.id) ? "on" : ""}" data-a="${a.id}">${esc(a.txt)}</button>`).join("")}</div>
-      <h3>Comentario</h3>
-      <input class="comentario" id="iCom" maxlength="280" placeholder="Nombre del lugar o detalle corto" value="${esc(borrador.comentario)}">
+      ${c.otro ? "" : `<h3>Comentario</h3>
+      <input class="comentario" id="iCom" maxlength="280" placeholder="Nombre del lugar o detalle corto" value="${esc(borrador.comentario)}">`}
     </div>
     <p class="nota">Se guarda con fecha, hora y ubicación. Anónimo.</p>`;
   cuerpo.onclick = ev => {
@@ -335,6 +336,9 @@ $("#btnUsarPunto").onclick = () => { const ll = pinAjuste.getLatLng(), fn = alUs
 $("#btnCancelarPunto").onclick = () => { salirAjuste(); if (borrador) { abrirHoja(); pasoEnviar(); } revisarCercanos(); };
 
 async function enviar(tipo) {
+  if (catPorId[borrador.categoria]?.otro && !borrador.comentario.trim()) {
+    const i = $("#iCom"); i.focus(); i.placeholder = "Escribe qué es para poder enviarlo"; i.classList.add("falta"); return;
+  }
   borrador.tipo = tipo;
   if (tipo !== "problema") borrador.gravedad = null;
   const r = borrador; borrador = null;
