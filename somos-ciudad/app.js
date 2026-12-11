@@ -7,7 +7,8 @@
 // En GitHub Pages no hay servidor: la app funciona solo en el teléfono. En Cloudflare, la API vive en /api del mismo dominio.
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
-const RADIO_CERCA = 120;             // m para "¿sigue ahí?"
+const RADIO_CERCA = 120;
+const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
 const ejePorId = Object.fromEntries(C.ejes.map(e => [e.id, e]));
@@ -139,6 +140,9 @@ if ("geolocation" in navigator) navigator.geolocation.watchPosition(alPosicion, 
 else alErrorGps({ code: 0 });
 $("#btnCentrar").onclick = () => pos ? mapa.setView([pos.lat, pos.lon], 18) : toast("Todavía no hay señal de GPS");
 
+/* En modo ajustar, tocar el mapa lleva la mira a ese punto */
+mapa.on("click", ev => { if (ajustando) mapa.panTo(ev.latlng); });
+
 /* ---------- Red ---------- */
 function estadoRed() { $("#estadoRed").hidden = navigator.onLine; if (navigator.onLine) sincronizar(); }
 addEventListener("online", estadoRed); addEventListener("offline", estadoRed);
@@ -214,7 +218,16 @@ function mostrarPaso(n) {
       `<button class="tile" data-cat="${c.id}" style="--c:${e.color}">${ico(c.ic)}${esc(c.txt)}</button>`).join("")}</div>`;
     cuerpo.onclick = ev => { const b = ev.target.closest("[data-cat]"); if (!b) return; borrador.categoria = b.dataset.cat; mostrarPaso(3); };
   }
-  if (n === 3) pasoEnviar();
+  if (n === 3) {
+    // Ubicación imprecisa (computadora, interiores) o sin GPS: se pide fijar el punto a mano antes de enviar
+    const impreciso = borrador.ubicacion !== "manual" && (borrador.precision == null || borrador.precision > PRECISION_MINIMA);
+    if (impreciso && !borrador.ajustePedido) {
+      borrador.ajustePedido = true;
+      return modoAjustar(borrador.precision == null ? "Sin GPS: mueve el mapa o toca el punto exacto"
+        : `Ubicación aproximada (±${borrador.precision >= 1000 ? Math.round(borrador.precision / 1000) + " km" : borrador.precision + " m"}): mueve el mapa o toca el punto exacto`);
+    }
+    pasoEnviar();
+  }
 }
 
 function textoUbicacion() {
@@ -272,13 +285,16 @@ async function reducirFoto(file, max, q) {
 }
 
 /* Ajustar ubicación con mira central */
-function modoAjustar() {
+let ajustando = false;
+function modoAjustar(texto = "Mueve el mapa o toca el punto exacto") {
+  ajustando = true; $("#ajustarTexto").textContent = texto;
   hoja.hidden = true; $("#velo").hidden = true;
   ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = true);
   $("#mira").hidden = false; $("#ajustarBarra").hidden = false;
-  mapa.setView([borrador.lat, borrador.lon], Math.max(mapa.getZoom(), 18));
+  mapa.setView([borrador.lat, borrador.lon], borrador.precision > 2000 ? Math.max(mapa.getZoom(), 13) : Math.max(mapa.getZoom(), 18));
 }
 $("#btnUsarPunto").onclick = () => {
+  ajustando = false;
   const c = mapa.getCenter(); borrador.lat = c.lat; borrador.lon = c.lng; borrador.ubicacion = "manual";
   ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = false);
   $("#mira").hidden = true; $("#ajustarBarra").hidden = true; abrirHoja(); pasoEnviar();
