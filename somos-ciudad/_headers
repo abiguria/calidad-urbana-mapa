@@ -1,5 +1,5 @@
 /*
   X-Robots-Tag: noindex, nofollow, noarchive, noimageindex
-  Referrer-Policy: same-origin
+  Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: geolocation=(self), camera=(self)

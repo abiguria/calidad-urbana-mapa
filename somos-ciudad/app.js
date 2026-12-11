@@ -53,7 +53,7 @@ let tema = localStorage.getItem("sc_tema") || "auto";
 const esOscuro = () => tema === "oscuro" || (tema === "auto" && OSCURO_MQ.matches);
 // Mapa base: teselas estándar de OpenStreetMap (sin clave). El modo oscuro se logra invirtiendo colores con CSS.
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(mapa);
 function aplicarTema() {
   document.documentElement.dataset.tema = tema;
