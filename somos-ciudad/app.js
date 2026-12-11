@@ -8,6 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
+const AVISO_VERSION = "2";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -170,9 +171,10 @@ function avisoSeguridad(despues) {
   const m = modal(`<div class="grande">🚗✋</div><h2>Nunca reportes manejando</h2>
     <p>Reporta si vas a pie, en bici detenido, de pasajero, o con el vehículo estacionado. Ningún reporte vale un accidente.</p>
     <p><b>Cómo funciona:</b> toca <b>Reportar</b>, elige el tema, el ícono y si es un problema, algo que funciona bien o una propuesta. El GPS y la hora se guardan solos. La foto es opcional, pero ayuda mucho.</p>
-    <p style="font-size:13px;color:#666">No fotografíes caras ni placas. Tus reportes son anónimos.</p>
-    <div class="acciones"><button class="btn-primario" id="mOk">Entendido</button></div>`);
-  m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", "1"); cerrarModal(); despues && despues(); };
+    <p style="font-size:13px;color:var(--gris)">No fotografíes caras, placas ni datos de otras personas. Tus reportes son anónimos y se revisan antes de publicarse.</p>
+    <p style="font-size:13px;color:var(--gris)">La información la aportan los usuarios: es de uso libre y puede tener errores u omisiones. Al continuar aceptas el <a href="aviso.html" target="_blank" rel="noopener">aviso legal y términos de uso</a>.</p>
+    <div class="acciones"><button class="btn-primario" id="mOk">Acepto y entiendo</button></div>`);
+  m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", AVISO_VERSION); cerrarModal(); despues && despues(); };
 }
 function siVaManejando(seguir) {
   const reciente = pos && Date.now() - pos.t < 15000;
@@ -205,7 +207,7 @@ $("#btnReportar").onclick = () => {
     abrirHoja(); mostrarPaso(1);
     if (!pos) toast("Sin GPS todavía: revisa el punto con «Ajustar»", null, null, 5000);
   });
-  localStorage.getItem("sc_aviso") ? empezar() : avisoSeguridad(empezar);
+  localStorage.getItem("sc_aviso") === AVISO_VERSION ? empezar() : avisoSeguridad(empezar);
 };
 
 function marcarPasos(n) { document.querySelectorAll(".pasos i").forEach((i, k) => i.classList.toggle("on", k < n)); }
@@ -253,6 +255,7 @@ function pasoEnviar() {
     <div class="opcional">
       <h3>Opcional, antes de enviar</h3>
       <button class="btn-foto" id="bFoto">${borrador.foto ? `<img src="${URL.createObjectURL(borrador.foto)}" alt="">Cambiar foto` : "📷 Agregar foto"}</button>
+      <p class="nota-foto">Enfoca el elemento urbano. Evita caras, placas y datos de otras personas; si aparecen, la foto no se publica.</p>
       <h3>Si es problema, ¿qué tan grave?</h3>
       <div class="fila" id="fGrav">${C.gravedad.map(g =>
         `<button class="pill g${g.id} ${borrador.gravedad === g.id ? "on" : ""}" data-g="${g.id}">${g.id} · ${esc(g.txt)}</button>`).join("")}</div>
@@ -428,11 +431,12 @@ $("#btnMenu").onclick = () => {
       <button id="mExportar">Descargar reportes (GeoJSON)</button>
       <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
+      <a href="aviso.html">Aviso legal y términos de uso</a>
       <button id="mDemo">Cargar 12 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
     <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
-    Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
+    Plataforma de uso libre administrada por Syntropy, S.A. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
   m.querySelector("#mTemas").onclick = ev => {
@@ -491,7 +495,7 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
-if (!localStorage.getItem("sc_aviso")) avisoSeguridad();
+if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) avisoSeguridad();
 if ("serviceWorker" in navigator) {
   // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
   const habiaControl = !!navigator.serviceWorker.controller;
