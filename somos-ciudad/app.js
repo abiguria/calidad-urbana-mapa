@@ -61,7 +61,14 @@ function aplicarTema() {
   const osc = esOscuro();
   document.documentElement.classList.toggle("oscuro", osc);
   document.querySelector('meta[name="theme-color"]').content = osc ? "#000000" : "#111418";
+  const b = document.getElementById("btnTema");
+  if (b) { b.textContent = osc ? "☀" : "☾"; b.title = osc ? "Cambiar a modo claro" : "Cambiar a modo oscuro"; b.setAttribute("aria-label", b.title); }
 }
+// Botón de la barra: alterna claro/oscuro. "Automático" (seguir al teléfono) se elige en el menú.
+document.getElementById("btnTema").onclick = () => {
+  tema = esOscuro() ? "claro" : "oscuro"; localStorage.setItem("sc_tema", tema); aplicarTema();
+  toast(tema === "oscuro" ? "Modo oscuro" : "Modo claro", "Automático", () => { tema = "auto"; localStorage.setItem("sc_tema", tema); aplicarTema(); toast("Sigue el modo del teléfono"); }, 3500);
+};
 OSCURO_MQ.addEventListener?.("change", aplicarTema);
 aplicarTema();
 const capa = L.layerGroup().addTo(mapa);
