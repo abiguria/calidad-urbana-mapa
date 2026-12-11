@@ -128,28 +128,46 @@ $("#filtros").onclick = ev => {
 
 /* ---------- GPS ---------- */
 let pos = null, yo = null, circulo = null, primeraVez = true;
+let posManual = null;   // ubicación fijada a mano (computadora o GPS malo); se usa hasta que el GPS sea preciso
 function alPosicion(p) {
-  pos = { lat: p.coords.latitude, lon: p.coords.longitude, precision: Math.round(p.coords.accuracy),
-          velocidad: p.coords.speed, t: Date.now() };
+  const prec = Math.round(p.coords.accuracy);
+  if (posManual && prec > PRECISION_MINIMA) return;   // el GPS sigue impreciso: se mantiene el punto fijado a mano
+  posManual = null;
+  pos = { lat: p.coords.latitude, lon: p.coords.longitude, precision: prec, velocidad: p.coords.speed, t: Date.now() };
+  dibujarYo();
+}
+function dibujarYo() {
   const ll = [pos.lat, pos.lon];
   if (!yo) {
     yo = L.marker(ll, { icon: L.divIcon({ html: '<div class="yo"></div>', className: "", iconSize: [18, 18] }), interactive: false, zIndexOffset: -100 }).addTo(mapa);
     circulo = L.circle(ll, { radius: pos.precision, color: "#1c7ed6", weight: 1, fillOpacity: .08, interactive: false }).addTo(mapa);
-  } else { yo.setLatLng(ll); circulo.setLatLng(ll).setRadius(pos.precision); }
-  if (primeraVez) { mapa.setView(ll, 17); primeraVez = false; }
-  const g = $("#gps"); g.textContent = `GPS ±${pos.precision} m`; g.className = "gps " + (pos.precision <= 25 ? "bien" : pos.precision > 60 ? "mal" : "");
+  } else { yo.setLatLng(ll); circulo.setLatLng(ll).setRadius(pos.precision || 0); }
+  if (primeraVez) { mapa.setView(ll, pos.precision > 2000 ? 13 : 17); primeraVez = false; }
+  const g = $("#gps");
+  if (pos.manual) { g.textContent = "📍 Ubicación fijada a mano · cambiar"; g.className = "gps bien"; }
+  else { g.textContent = `GPS ±${pos.precision >= 1000 ? Math.round(pos.precision / 1000) + " km" : pos.precision + " m"}` + (pos.precision > PRECISION_MINIMA ? " · fijar a mano" : "");
+         g.className = "gps " + (pos.precision <= 25 ? "bien" : pos.precision > 60 ? "mal" : ""); }
   revisarCercanos();
 }
 function alErrorGps(e) {
   const g = $("#gps"); g.className = "gps mal";
-  g.textContent = e.code === 1 ? "Activa el permiso de ubicación" : "Sin GPS: puedes marcar el punto a mano";
+  if (pos?.manual) return;
+  g.textContent = e.code === 1 ? "Sin permiso de ubicación · fijar a mano" : "Sin GPS · fijar a mano";
 }
+/* Tocar el indicador de GPS permite fijar la ubicación a mano */
+$("#gps").onclick = () => {
+  const c = pos ? [pos.lat, pos.lon] : [mapa.getCenter().lat, mapa.getCenter().lng];
+  modoAjustar("Arrastra el pin o toca el mapa donde estás", c, ll => {
+    posManual = true; pos = { lat: ll.lat, lon: ll.lng, precision: null, manual: true, velocidad: null, t: Date.now() };
+    dibujarYo(); mapa.setView(ll, Math.max(mapa.getZoom(), 17)); revisarCercanos(); toast("Ubicación fijada. Tus reportes usarán este punto");
+  });
+};
 if ("geolocation" in navigator) navigator.geolocation.watchPosition(alPosicion, alErrorGps, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 else alErrorGps({ code: 0 });
 $("#btnCentrar").onclick = () => pos ? mapa.setView([pos.lat, pos.lon], 18) : toast("Todavía no hay señal de GPS");
 
-/* En modo ajustar, tocar el mapa lleva la mira a ese punto */
-mapa.on("click", ev => { if (ajustando) mapa.panTo(ev.latlng); });
+/* En modo ajustar, tocar el mapa mueve el pin a ese punto */
+mapa.on("click", ev => { if (ajustando && pinAjuste) pinAjuste.setLatLng(ev.latlng); });
 
 /* ---------- Red ---------- */
 function estadoRed() { $("#estadoRed").hidden = navigator.onLine; if (navigator.onLine) sincronizar(); }
@@ -201,7 +219,7 @@ $("#btnReportar").onclick = () => {
   const empezar = () => siVaManejando(() => {
     borrador = { id: uid(), creado: new Date().toISOString(), participante, version: C.version,
       lat: pos?.lat ?? mapa.getCenter().lat, lon: pos?.lon ?? mapa.getCenter().lng,
-      precision: pos?.precision ?? null, ubicacion: pos ? "gps" : "manual",
+      precision: pos?.precision ?? null, ubicacion: pos && !pos.manual ? "gps" : "manual",
       eje: null, categoria: null, tipo: null, gravedad: null, afecta: [], comentario: "", foto: null,
       estado: "activo", sigue: 0, resuelto: 0, ultimaConfirmacion: null, misVotos: {}, sync: "pendiente" };
     abrirHoja(); mostrarPaso(1);
@@ -232,8 +250,8 @@ function mostrarPaso(n) {
     const impreciso = borrador.ubicacion !== "manual" && (borrador.precision == null || borrador.precision > PRECISION_MINIMA);
     if (impreciso && !borrador.ajustePedido) {
       borrador.ajustePedido = true;
-      return modoAjustar(borrador.precision == null ? "Sin GPS: mueve el mapa o toca el punto exacto"
-        : `Ubicación aproximada (±${borrador.precision >= 1000 ? Math.round(borrador.precision / 1000) + " km" : borrador.precision + " m"}): mueve el mapa o toca el punto exacto`);
+      return modoAjustar(borrador.precision == null ? "Sin GPS: arrastra el pin o toca el punto exacto"
+        : `Ubicación aproximada (±${borrador.precision >= 1000 ? Math.round(borrador.precision / 1000) + " km" : borrador.precision + " m"}): arrastra el pin o toca el punto exacto`);
     }
     pasoEnviar();
   }
@@ -294,21 +312,27 @@ async function reducirFoto(file, max, q) {
   return new Promise(ok => cv.toBlob(ok, "image/jpeg", q));
 }
 
-/* Ajustar ubicación con mira central */
-let ajustando = false;
-function modoAjustar(texto = "Mueve el mapa o toca el punto exacto") {
+/* Ajustar ubicación: pin que se arrastra, o se toca el mapa para moverlo */
+let ajustando = false, pinAjuste = null, alUsarPunto = null;
+const ICONO_PIN = L.divIcon({ className: "", html: '<div class="pin-ajuste"></div>', iconSize: [36, 46], iconAnchor: [18, 44] });
+function modoAjustar(texto = "Arrastra el pin o toca el mapa en el punto exacto", centro = null, alUsar = null) {
   ajustando = true; $("#ajustarTexto").textContent = texto;
-  hoja.hidden = true; $("#velo").hidden = true;
-  ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = true);
-  $("#mira").hidden = false; $("#ajustarBarra").hidden = false;
-  mapa.setView([borrador.lat, borrador.lon], borrador.precision > 2000 ? Math.max(mapa.getZoom(), 13) : Math.max(mapa.getZoom(), 18));
+  hoja.hidden = true; $("#velo").hidden = true; $("#toast").hidden = true;
+  ["#btnReportar", "#gps", "#btnCentrar", "#filtros", "#chipCerca"].forEach(s => $(s).hidden = true);
+  $("#ajustarBarra").hidden = false;
+  const c = centro || [borrador.lat, borrador.lon];
+  const lejos = (centro ? null : borrador.precision) > 2000;
+  mapa.setView(c, lejos ? Math.max(mapa.getZoom(), 13) : Math.max(mapa.getZoom(), 18));
+  pinAjuste = L.marker(c, { icon: ICONO_PIN, draggable: true, autoPan: true, zIndexOffset: 1000 }).addTo(mapa);
+  alUsarPunto = alUsar || (ll => { borrador.lat = ll.lat; borrador.lon = ll.lng; borrador.ubicacion = "manual"; borrador.precision = null; abrirHoja(); pasoEnviar(); });
 }
-$("#btnUsarPunto").onclick = () => {
-  ajustando = false;
-  const c = mapa.getCenter(); borrador.lat = c.lat; borrador.lon = c.lng; borrador.ubicacion = "manual";
+function salirAjuste() {
+  ajustando = false; if (pinAjuste) { mapa.removeLayer(pinAjuste); pinAjuste = null; }
   ["#btnReportar", "#gps", "#btnCentrar", "#filtros"].forEach(s => $(s).hidden = false);
-  $("#mira").hidden = true; $("#ajustarBarra").hidden = true; abrirHoja(); pasoEnviar();
-};
+  $("#ajustarBarra").hidden = true;
+}
+$("#btnUsarPunto").onclick = () => { const ll = pinAjuste.getLatLng(), fn = alUsarPunto; salirAjuste(); fn(ll); };
+$("#btnCancelarPunto").onclick = () => { salirAjuste(); if (borrador) { abrirHoja(); pasoEnviar(); } revisarCercanos(); };
 
 async function enviar(tipo) {
   borrador.tipo = tipo;
