@@ -1,9 +1,11 @@
 /* SOMOS CIUDAD · prototipo PWA v0.1
    Reporte en tres toques: eje → qué es → tipo (enviar). GPS y hora automáticos, foto opcional.
-   Los reportes se guardan en el teléfono (IndexedDB). Si se define ENDPOINT, se envían al servidor cuando hay señal. */
+   Los reportes se guardan primero en el teléfono (IndexedDB) y se envían al servidor (/api) cuando hay señal.
+   El mapa muestra los reportes propios y los de otras personas ya aprobados por moderación. */
 (() => {
 "use strict";
-const ENDPOINT = null;               // p. ej. "https://api.somosciudad.gt/reportes" (Cloudflare Worker + D1 + R2)
+// En GitHub Pages no hay servidor: la app funciona solo en el teléfono. En Cloudflare, la API vive en /api del mismo dominio.
+const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
@@ -67,7 +69,7 @@ const ejesVisibles = new Set(C.ejes.map(e => e.id));
 
 function marcador(r) {
   const e = ejePorId[r.eje], c = catPorId[r.categoria], t = tipoPorId[r.tipo];
-  const cls = ["mk", r.estado === "resuelto" ? "resuelto" : "", r.sync === "pendiente" && ENDPOINT ? "pendiente" : ""].join(" ");
+  const cls = ["mk", r.estado === "resuelto" ? "resuelto" : "", !r.remoto && r.sync !== "demo" && API ? "pendiente" : ""].join(" ");
   const html = `<div class="${cls}" style="--c:${e.color};--t:${t.color}">${ico(c.ic)}<b>${t.marca}</b></div>`;
   return L.marker([r.lat, r.lon], { icon: L.divIcon({ html, className: "", iconSize: [34, 34], iconAnchor: [17, 17] }) })
     .on("click", () => abrirDetalle(r.id));
@@ -77,7 +79,33 @@ function pintar() {
   reportes.filter(r => ejesVisibles.has(r.eje)).forEach(r => capa.addLayer(marcador(r)));
   revisarCercanos();
 }
-async function recargar() { reportes = (await db.todos()).sort((a, b) => a.creado.localeCompare(b.creado)); pintar(); }
+/* Reportes de otras personas (aprobados) + votos propios */
+let remotos = JSON.parse(localStorage.getItem("sc_remotos") || "[]");
+const misVotos = JSON.parse(localStorage.getItem("sc_votos") || "{}");          // id → voto
+const colaVotos = JSON.parse(localStorage.getItem("sc_cola_votos") || "[]");    // votos por enviar
+const guardarVotos = () => { localStorage.setItem("sc_votos", JSON.stringify(misVotos)); localStorage.setItem("sc_cola_votos", JSON.stringify(colaVotos)); };
+async function recargar() {
+  const locales = await db.todos();
+  const porId = new Map(remotos.map(r => [r.id, { ...r, remoto: true }]));
+  for (const l of locales) {
+    const r = porId.get(l.id);
+    // Si ya está aprobado en el servidor, se usan sus conteos y se conserva la foto local
+    porId.set(l.id, r ? { ...r, foto: l.foto, aprobado: true } : l);
+  }
+  reportes = [...porId.values()].sort((a, b) => a.creado.localeCompare(b.creado));
+  pintar();
+}
+async function traerRemotos() {
+  if (!API || !navigator.onLine) return;
+  try {
+    const res = await fetch(`${API}/reportes`, { cache: "no-store" });
+    if (!res.ok) return;
+    const j = await res.json();
+    remotos = j.reportes || [];
+    localStorage.setItem("sc_remotos", JSON.stringify(remotos));
+    recargar();
+  } catch { /* sin señal: se usa la copia guardada */ }
+}
 
 /* Filtros por eje */
 $("#filtros").innerHTML = C.ejes.map(e =>
@@ -261,7 +289,7 @@ async function enviar(tipo) {
   if (tipo !== "problema") borrador.gravedad = null;
   const r = borrador; borrador = null;
   await db.guardar(r); cerrarHoja(); await recargar();
-  toast(navigator.onLine && ENDPOINT ? "¡Enviado! Gracias por tu aporte" : "Guardado. Gracias por tu aporte", "Deshacer",
+  toast(navigator.onLine && API ? "¡Enviado! Se publica al revisarse" : "Guardado. Gracias por tu aporte", "Deshacer",
     async () => { await db.borrar(r.id); await recargar(); toast("Reporte borrado"); }, 6000);
   sincronizar();
 }
@@ -278,11 +306,11 @@ function abrirDetalle(id) {
   const r = reportes.find(x => x.id === id); if (!r) return;
   const e = ejePorId[r.eje], c = catPorId[r.categoria], t = tipoPorId[r.tipo];
   const d = $("#detalle");
-  const yaVoto = r.misVotos?.[participante];
+  const yaVoto = misVotos[r.id] || r.misVotos?.[participante];
   const dist = pos ? Math.round(distancia(pos, r)) : null;
   d.innerHTML = `
     <div class="hoja-cabeza"><span style="width:40px"></span><h2>${esc(c.txt)}</h2><button class="btn-cerrar" id="dCerrar">×</button></div>
-    ${r.foto ? `<img class="det-foto" src="${URL.createObjectURL(r.foto)}" alt="Foto del reporte">` : ""}
+    ${r.foto ? `<img class="det-foto" src="${URL.createObjectURL(r.foto)}" alt="Foto del reporte">` : r.foto_url ? `<img class="det-foto" src="${esc(r.foto_url)}" alt="Foto del reporte" loading="lazy">` : ""}
     <div class="elegido" style="--c:${e.color}">${ico(c.ic)}<div><b style="color:${t.color}">${t.marca} ${esc(t.txt)}${r.gravedad ? ` · gravedad ${r.gravedad}` : ""}</b>
       <small>${esc(e.nombre)}${dist != null ? ` · a ${dist} m de ti` : ""}</small></div></div>
     <div class="det-datos">
@@ -290,24 +318,33 @@ function abrirDetalle(id) {
       ${r.afecta.length ? `Afecta a: ${r.afecta.map(a => esc(C.afecta.find(x => x.id === a)?.txt)).join(", ")}<br>` : ""}
       Reportado: <b>${fecha(r.creado)}</b> · ${r.ubicacion === "manual" ? "punto a mano" : `GPS ±${r.precision ?? "?"} m`}<br>
       Confirmaciones: <b>${r.sigue}</b> sigue ahí · <b>${r.resuelto}</b> ya se resolvió${r.ultimaConfirmacion ? ` · última ${fecha(r.ultimaConfirmacion)}` : ""}<br>
-      ${r.estado === "resuelto" ? "<b>Marcado como resuelto</b>" : ""}
+      ${r.estado === "resuelto" ? "<b>Marcado como resuelto</b><br>" : ""}
+      ${API && !r.remoto && !r.aprobado && r.sync !== "demo" ? (r.sync === "enviado"
+        ? "<b>En revisión.</b> Solo tú lo ves hasta que se apruebe; las fotos se revisan para ocultar caras y placas."
+        : "<b>Pendiente de envío.</b> Se manda solo cuando haya señal.") : ""}
     </div>
     ${yaVoto ? `<p class="nota">Ya confirmaste este reporte (${yaVoto === "sigue" ? "sigue ahí" : "ya se resolvió"}).</p>` :
       `<div class="validar"><button class="v-sigue" data-v="sigue">Sigue ahí</button><button class="v-resuelto" data-v="resuelto">Ya se resolvió</button></div>`}
-    <div class="menu-lista" style="margin-top:12px"><button class="peligro" id="dBorrar">Borrar este reporte</button></div>`;
+    ${r.remoto ? "" : `<div class="menu-lista" style="margin-top:12px"><button class="peligro" id="dBorrar">Borrar este reporte</button></div>`}`;
   $("#toast").hidden = true; $("#velo").hidden = false; d.hidden = false;
   d.querySelector("#dCerrar").onclick = cerrarHoja;
   d.querySelectorAll("[data-v]").forEach(b => b.onclick = () => validar(r, b.dataset.v));
-  d.querySelector("#dBorrar").onclick = async () => { await db.borrar(r.id); cerrarHoja(); await recargar(); toast("Reporte borrado"); };
+  if (d.querySelector("#dBorrar")) d.querySelector("#dBorrar").onclick = async () => { await db.borrar(r.id); cerrarHoja(); await recargar(); toast("Reporte borrado"); };
 }
 
 async function validar(r, voto) {
-  r.misVotos = r.misVotos || {}; r.misVotos[participante] = voto;
-  r[voto] += 1; r.ultimaConfirmacion = new Date().toISOString(); r.sync = "pendiente";
-  if (r.resuelto >= 2 && r.resuelto > r.sigue) r.estado = "resuelto";
-  if (voto === "resuelto" && r.participante === participante) r.estado = "resuelto"; // quien lo reportó puede cerrarlo
+  misVotos[r.id] = voto;
+  r[voto] = (r[voto] || 0) + 1; r.ultimaConfirmacion = new Date().toISOString();
   if (voto === "sigue") r.estado = "activo";
-  await db.guardar(r); cerrarHoja(); await recargar();
+  else if ((r.resuelto >= 2 && r.resuelto > r.sigue) || r.participante === participante) r.estado = "resuelto";
+  if (r.remoto || r.aprobado) {
+    colaVotos.push({ id: r.id, voto });
+    const i = remotos.findIndex(x => x.id === r.id); if (i >= 0) remotos[i] = { ...remotos[i], sigue: r.sigue, resuelto: r.resuelto, estado: r.estado };
+    localStorage.setItem("sc_remotos", JSON.stringify(remotos));
+  }
+  guardarVotos();
+  if (!r.remoto) { const { remoto, aprobado, ...loc } = r; await db.guardar(loc); }
+  cerrarHoja(); await recargar();
   toast(voto === "sigue" ? "Gracias, confirmado que sigue ahí" : "Gracias, anotado como resuelto");
   sincronizar();
 }
@@ -317,7 +354,7 @@ function revisarCercanos() {
   const chip = $("#chipCerca");
   if (!pos || !hoja.hidden) { chip.hidden = true; return; }
   const cand = reportes
-    .filter(r => r.tipo === "problema" && r.estado === "activo" && !r.misVotos?.[participante] && r.participante !== participante)
+    .filter(r => r.tipo === "problema" && r.estado === "activo" && !misVotos[r.id] && !r.misVotos?.[participante] && r.participante !== participante)
     .map(r => ({ r, d: distancia(pos, r) })).filter(x => x.d <= RADIO_CERCA).sort((a, b) => a.d - b.d)[0];
   if (!cand) { chip.hidden = true; return; }
   const e = ejePorId[cand.r.eje], c = catPorId[cand.r.categoria];
@@ -326,23 +363,32 @@ function revisarCercanos() {
   chip.hidden = false; chip.onclick = () => abrirDetalle(cand.r.id);
 }
 
-/* ---------- Sincronización (lista para Cloudflare; apagada sin ENDPOINT) ---------- */
+/* ---------- Sincronización con el servidor ---------- */
 let sincronizando = false;
 async function sincronizar() {
-  if (!ENDPOINT || !navigator.onLine || sincronizando) return;
+  if (!API || !navigator.onLine || sincronizando) return;
   sincronizando = true;
   try {
-    for (const r of reportes.filter(x => x.sync === "pendiente")) {
+    for (const r of (await db.todos()).filter(x => x.sync === "pendiente")) {
       const fd = new FormData();
-      const { foto, misVotos, ...datos } = r;
+      const { foto, misVotos: _v, ...datos } = r;
       fd.append("reporte", JSON.stringify(datos));
       if (foto) fd.append("foto", foto, r.id + ".jpg");
-      const res = await fetch(ENDPOINT, { method: "POST", body: fd });
-      if (!res.ok) break;
-      r.sync = "enviado"; await db.guardar(r);
+      const res = await fetch(`${API}/reportes`, { method: "POST", body: fd });
+      if (res.status >= 500 || res.status === 429) break;   // se reintenta después
+      r.sync = res.ok ? "enviado" : "rechazado";            // 4xx: datos inválidos, no se reintenta
+      await db.guardar(r);
     }
-  } catch { /* se reintenta al volver la señal */ }
-  sincronizando = false; recargar();
+    while (colaVotos.length) {
+      const v = colaVotos[0];
+      const res = await fetch(`${API}/reportes/${encodeURIComponent(v.id)}/confirmar`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, voto: v.voto }) });
+      if (res.status >= 500) break;
+      colaVotos.shift(); guardarVotos();
+    }
+  } catch { /* sin señal: se reintenta al volver */ }
+  sincronizando = false;
+  await traerRemotos(); recargar();
 }
 
 /* ---------- Menú ---------- */
@@ -362,7 +408,7 @@ $("#btnMenu").onclick = () => {
       <button id="mDemo">Cargar 12 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
-    <p class="nota">Prototipo v${C.version}. ${ENDPOINT ? "Conectado al servidor." : "Los reportes se guardan solo en este teléfono."}<br>
+    <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
     Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
@@ -387,10 +433,11 @@ const aBase64 = blob => new Promise(ok => { const fr = new FileReader(); fr.onlo
 async function exportar(conFotos) {
   const features = [];
   for (const r of reportes) {
-    const { foto, misVotos, lat, lon, ...p } = r;
+    const { foto, misVotos: _v, remoto, aprobado, lat, lon, ...p } = r;
     const c = catPorId[r.categoria];
     p.categoria_txt = c.txt; p.eje_txt = ejePorId[r.eje].nombre; p.osm = c.osm; p.tiene_foto = !!foto;
     if (conFotos && foto) p.foto = await aBase64(foto);
+    p.tiene_foto = !!(foto || r.foto_url);
     features.push({ type: "Feature", geometry: { type: "Point", coordinates: [+lon.toFixed(7), +lat.toFixed(7)] }, properties: p });
   }
   const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features }, null, conFotos ? 0 : 1)], { type: "application/geo+json" });
@@ -419,7 +466,8 @@ async function cargarDemo() {
 }
 
 /* ---------- Arranque ---------- */
-estadoRed(); recargar();
+estadoRed(); recargar().then(sincronizar);
+setInterval(() => navigator.onLine && sincronizar(), 120000);
 if (!localStorage.getItem("sc_aviso")) avisoSeguridad();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

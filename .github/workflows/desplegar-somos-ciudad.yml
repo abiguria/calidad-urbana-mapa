@@ -1,0 +1,43 @@
+# Despliega SOMOS CIUDAD (app + API) en Cloudflare Workers con D1 y R2.
+# Secretos del repo: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, MOD_KEY (clave de moderación).
+name: Desplegar SOMOS CIUDAD
+on:
+  push:
+    branches: [main]
+    paths: ["somos-ciudad/**", "somos-ciudad-api/**", ".github/workflows/desplegar-somos-ciudad.yml"]
+  workflow_dispatch:
+concurrency: { group: somos-ciudad-deploy, cancel-in-progress: false }
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: somos-ciudad-api } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Revisar secretos
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Faltan los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID"; exit 1; fi
+      - run: npm install --no-audit --no-fund
+      - name: Base de datos D1 (se crea la primera vez)
+        run: |
+          ID=$(npx wrangler d1 list --json | jq -r '.[] | select(.name=="somos-ciudad") | .uuid')
+          if [ -z "$ID" ]; then
+            npx wrangler d1 create somos-ciudad
+            ID=$(npx wrangler d1 list --json | jq -r '.[] | select(.name=="somos-ciudad") | .uuid')
+          fi
+          sed -i "s/REEMPLAZAR_EN_DESPLIEGUE/$ID/" wrangler.jsonc
+          npx wrangler d1 migrations apply somos-ciudad --remote
+      - name: Bucket R2 para fotos (se crea la primera vez)
+        run: |
+          npx wrangler r2 bucket list | grep -q "somos-ciudad-fotos" || npx wrangler r2 bucket create somos-ciudad-fotos
+      - name: Desplegar
+        run: npx wrangler deploy
+      - name: Clave de moderación
+        env: { MOD_KEY: "${{ secrets.MOD_KEY }}" }
+        run: |
+          if [ -n "$MOD_KEY" ]; then printf '%s' "$MOD_KEY" | npx wrangler secret put MOD_KEY; else echo "::warning::Sin MOD_KEY: la página de moderación no funcionará"; fi

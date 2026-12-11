@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="color-scheme" content="light dark">
+<title>SOMOS CIUDAD · Moderación</title>
+<style>
+  :root{--t:#111418;--p:#fff;--f:#f4f5f7;--g:#6b7280;font-family:system-ui,-apple-system,Roboto,sans-serif}
+  @media (prefers-color-scheme:dark){:root{--t:#f1f3f5;--p:#1c1f24;--f:#2a2e35;--g:#9aa1ab}}
+  body{margin:0;background:var(--f);color:var(--t)}
+  header{position:sticky;top:0;background:#111418;color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:2}
+  header b{flex:1;letter-spacing:.06em}
+  main{max-width:720px;margin:auto;padding:12px}
+  .card{background:var(--p);border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
+  .card img{width:100%;max-height:60vh;object-fit:contain;background:#000;border-radius:10px}
+  .meta{font-size:14px;color:var(--g);line-height:1.5;margin:8px 0}
+  .meta b{color:var(--t)}
+  .acc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px;cursor:pointer}
+  .ok{background:#2f9e44;color:#fff}.sinfoto{background:#f59f00;color:#111}.no{background:#e03131;color:#fff}
+  input{font:inherit;padding:10px;border-radius:10px;border:1px solid #888;width:100%;background:var(--p);color:var(--t)}
+  .aviso{font-size:13px;color:var(--g)}
+</style>
+</head>
+<body>
+<header><b>SOMOS CIUDAD · Moderación</b><span id="total"></span></header>
+<main>
+  <div class="card" id="login">
+    <p>Clave de moderación</p>
+    <input type="password" id="clave" autocomplete="current-password">
+    <p class="aviso">Revisa cada foto: si se ve una cara o una placa legible, usa «Aprobar sin foto». Rechaza lo que no sea un reporte urbano.</p>
+    <button class="ok" id="entrar">Entrar</button>
+  </div>
+  <div id="lista"></div>
+</main>
+<script>
+const CAT = {}; const EJE = {};
+const API = "/api";
+let clave = sessionStorage.getItem("sc_mod") || "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const h = () => ({ authorization: "Bearer " + clave });
+async function cargarCatalogo() {
+  const txt = await (await fetch("datos.js")).text(); const w = {}; new Function("window", txt)(w);
+  w.CATALOGO.ejes.forEach(e => { EJE[e.id] = e; e.categorias.forEach(c => CAT[c.id] = c); });
+}
+async function cargar() {
+  const res = await fetch(API + "/mod/pendientes", { headers: h() });
+  if (res.status === 401) { $("#login").hidden = false; sessionStorage.removeItem("sc_mod"); return alertar("Clave incorrecta"); }
+  $("#login").hidden = true; sessionStorage.setItem("sc_mod", clave);
+  const j = await res.json(); $("#total").textContent = `${j.total} pendientes`;
+  $("#lista").innerHTML = j.reportes.length ? "" : `<div class="card">No hay reportes pendientes.</div>`;
+  for (const r of j.reportes) {
+    const c = CAT[r.categoria], e = EJE[r.eje];
+    const div = document.createElement("div"); div.className = "card";
+    div.innerHTML = `${r.tiene_foto ? `<img alt="foto" data-id="${r.id}">` : ""}
+      <div class="meta"><b style="color:${e?.color}">${esc(e?.nombre)}</b> · <b>${esc(c?.txt || r.categoria)}</b> · ${esc(r.tipo)}${r.gravedad ? " · gravedad " + r.gravedad : ""}<br>
+      ${r.comentario ? "«" + esc(r.comentario) + "»<br>" : ""}
+      ${new Date(r.creado).toLocaleString("es-GT")} · <a href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=19/${r.lat}/${r.lon}" target="_blank" rel="noopener">ver en mapa</a> · ±${r.precision ?? "?"} m</div>
+      <div class="acc">${r.tiene_foto ? `<button class="ok" data-a="aprobar">Aprobar</button><button class="sinfoto" data-a="aprobar_sin_foto">Aprobar sin foto</button>` : `<button class="ok" data-a="aprobar_sin_foto" style="grid-column:span 2">Aprobar</button>`}
+      <button class="no" data-a="rechazar">Rechazar</button></div>`;
+    div.onclick = async ev => {
+      const b = ev.target.closest("[data-a]"); if (!b) return;
+      b.disabled = true;
+      const res = await fetch(`${API}/mod/${r.id}`, { method: "POST", headers: { ...h(), "content-type": "application/json" }, body: JSON.stringify({ accion: b.dataset.a }) });
+      if (res.ok) { div.remove(); const t = $("#total"); t.textContent = `${parseInt(t.textContent) - 1} pendientes`; } else { b.disabled = false; alertar("No se pudo guardar"); }
+    };
+    $("#lista").append(div);
+    const img = div.querySelector("img");
+    if (img) fetch(`${API}/mod/fotos/${r.id}`, { headers: h() }).then(x => x.blob()).then(b => img.src = URL.createObjectURL(b));
+  }
+}
+function alertar(m) { const d = document.createElement("div"); d.className = "card"; d.textContent = m; $("#lista").prepend(d); setTimeout(() => d.remove(), 3000); }
+$("#entrar").onclick = () => { clave = $("#clave").value.trim(); cargar(); };
+cargarCatalogo().then(() => clave ? cargar() : null);
+</script>
+</body>
+</html>
