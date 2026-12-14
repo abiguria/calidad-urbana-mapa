@@ -244,3 +244,6 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
   .pie{font-size:15px}
   .pie .pie-lema{display:inline}
 }
+
+/* Centrar en mi ubicación va pegado debajo de + / −, como un solo grupo de controles */
+.btn-centrar{top:calc(var(--seg-top) + 198px + 10px + 97px + 8px);bottom:auto;right:14px;border-radius:14px;box-shadow:0 2px 10px #0B1F3B40}
