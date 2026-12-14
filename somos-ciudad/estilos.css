@@ -12,7 +12,7 @@
   --barra-fondo:#ffffffee; --barra-tx:#0B1F3B;
   --marca-fondo:#F4EFE6; --marca-texto:#0B1F3B; --marca-sub:#24344F;
   color-scheme:light;
-  --seg-top:env(safe-area-inset-top,0px); --seg-bot:env(safe-area-inset-bottom,0px);
+  --seg-top:env(safe-area-inset-top,0px); --seg-bot:env(safe-area-inset-bottom,0px); --pie:32px;
   font-family:var(--marca-fuente);
 }
 :root[data-tema=oscuro]{
@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .btn-icono{width:40px;height:40px;border-radius:10px;font-size:22px;color:var(--barra-tx)}
 #btnTema{font-size:20px}
 
-.filtros{position:fixed;z-index:450;top:calc(var(--seg-top) + 60px);left:0;right:0;display:flex;gap:6px;
+.filtros{position:fixed;z-index:450;top:calc(var(--seg-top) + 88px);left:0;right:0;display:flex;gap:6px;
   padding:0 10px;overflow-x:auto;scrollbar-width:none}
 .filtros::-webkit-scrollbar{display:none}
 .filtro{flex:none;display:flex;align-items:center;gap:6px;padding:6px 10px 6px 6px;border-radius:99px;background:var(--papel);color:var(--tinta);
@@ -73,21 +73,21 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .ic i{display:block;width:62%;height:62%;background:currentColor;
   -webkit-mask:var(--svg) center/contain no-repeat;mask:var(--svg) center/contain no-repeat}
 
-.gps{position:fixed;z-index:450;left:12px;bottom:calc(var(--seg-bot) + 100px);font-size:14px;font-weight:700;background:var(--papel);color:var(--tinta);
+.gps{position:fixed;z-index:450;left:12px;bottom:calc(var(--seg-bot) + var(--pie) + 100px);font-size:14px;font-weight:700;background:var(--papel);color:var(--tinta);
   padding:10px 14px;border-radius:14px;box-shadow:0 2px 10px #0B1F3B40;border:2px solid var(--linea);max-width:calc(100vw - 90px);min-height:44px;
   display:flex;align-items:center;gap:6px}
 .gps.bien{border-color:#22C58B}
 .gps.mal{background:var(--marca-naranja);color:#fff;border-color:var(--marca-naranja);animation:llama 2.4s ease-in-out 3}
 @keyframes llama{50%{transform:scale(1.05)}}
-.btn-centrar{position:fixed;z-index:450;right:14px;bottom:calc(var(--seg-bot) + 96px);width:48px;height:48px;border-radius:50%;
+.btn-centrar{position:fixed;z-index:450;right:14px;bottom:calc(var(--seg-bot) + var(--pie) + 96px);width:48px;height:48px;border-radius:50%;
   background:var(--papel);color:var(--tinta);font-size:24px;box-shadow:0 2px 8px #0003}
-.btn-reportar{position:fixed;z-index:460;left:50%;transform:translateX(-50%);bottom:calc(var(--seg-bot) + 18px);
+.btn-reportar{position:fixed;z-index:460;left:50%;transform:translateX(-50%);bottom:calc(var(--seg-bot) + var(--pie) + 18px);
   height:64px;padding:0 34px;border-radius:99px;background:var(--boton);color:var(--boton-txt);font-size:20px;font-weight:800;
   box-shadow:0 6px 18px #0005;display:flex;align-items:center;gap:10px}
 .btn-reportar{font-weight:700;box-shadow:0 6px 18px #FF7A0055}
 .btn-reportar .mas{font-size:32px;line-height:1;margin-top:-3px}
 
-.chip-cerca{position:fixed;z-index:455;left:50%;transform:translateX(-50%);top:calc(var(--seg-top) + 104px);
+.chip-cerca{position:fixed;z-index:455;left:50%;transform:translateX(-50%);top:calc(var(--seg-top) + 132px);
   background:var(--papel);color:var(--tinta);border-radius:14px;padding:8px 12px;box-shadow:0 3px 12px #0004;font-size:14px;display:flex;gap:8px;align-items:center;max-width:92vw;width:max-content}
 .chip-cerca .ic{width:28px;height:28px;border-radius:50%;flex:none;color:#fff}
 
@@ -138,7 +138,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 .mira{position:fixed;inset:0;z-index:480;pointer-events:none;display:grid;place-items:center}
 .mira-punto{width:26px;height:26px;border-radius:50%;border:4px solid #111418;background:#fff8;box-shadow:0 0 0 3px #fff}
-.ajustar-barra{position:fixed;z-index:490;left:12px;right:12px;bottom:calc(var(--seg-bot) + 18px);background:var(--papel);color:var(--tinta);border-radius:16px;
+.ajustar-barra{position:fixed;z-index:490;left:12px;right:12px;bottom:calc(var(--seg-bot) + var(--pie) + 18px);background:var(--papel);color:var(--tinta);border-radius:16px;
   padding:12px;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px #0004;font-size:14px}
 .ajustar-barra span{flex:1}
 .btn-primario{background:var(--boton);color:var(--boton-txt);padding:12px 16px;border-radius:12px;font-weight:800}
@@ -179,12 +179,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .modal-caja .grande{font-size:44px;text-align:center;margin-bottom:4px}
 .modal-caja .acciones{display:grid;gap:8px;margin-top:14px}
 
-.toast{position:fixed;z-index:950;left:50%;transform:translateX(-50%);bottom:calc(var(--seg-bot) + 96px);background:var(--boton);color:var(--boton-txt);
+.toast{position:fixed;z-index:950;left:50%;transform:translateX(-50%);bottom:calc(var(--seg-bot) + var(--pie) + 96px);background:var(--boton);color:var(--boton-txt);
   padding:12px 16px;border-radius:14px;font-weight:600;display:flex;gap:14px;align-items:center;box-shadow:0 6px 18px #0005;max-width:92vw;width:max-content}
 .toast button{color:var(--enlace-toast);font-weight:800}
 
 .leaflet-control-attribution{font-size:9px}
-.leaflet-top{top:calc(var(--seg-top) + 104px)}
+.leaflet-top{top:calc(var(--seg-top) + 132px)}
 .nota-foto{font-size:12px;color:var(--gris);margin:6px 2px 0;line-height:1.35}
 .modal-caja a{color:#1c7ed6}
 
@@ -200,7 +200,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-sub{margin:0;max-width:380px;color:var(--marca-sub);font-size:15px;line-height:1.5}
 .bv-lema{margin:18px 0 0;font-size:13px;font-weight:500;letter-spacing:.08em;color:var(--marca-naranja);text-transform:uppercase}
 .bv-entrar{background:var(--marca-naranja);color:#fff;font-weight:700;font-size:18px;padding:14px 48px;border-radius:14px;margin-bottom:18px}
-.bv-legal{color:var(--marca-texto);opacity:.7;font-size:13px}
+.bv-acepto{display:flex;gap:10px;align-items:flex-start;max-width:340px;margin-bottom:16px;font-size:14px;line-height:1.35;color:var(--marca-texto);text-align:left;cursor:pointer}
+.bv-acepto input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--marca-naranja)}
+.bv-acepto a{color:inherit;font-weight:700;text-decoration:underline}
+.bv-entrar:disabled{opacity:.4;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.bv-logo{animation:none}}
 .pin-ajuste{width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e03131;border:3px solid #fff;
   box-shadow:0 3px 10px #0006;margin-top:2px;cursor:grab}
@@ -213,3 +216,31 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* Servicios usa carbón: en oscuro se le da un borde para que no se pierda */
 .oscuro .tile[style*="#0B1F3B"],.oscuro .filtro[style*="#0B1F3B"] .ic,.oscuro .elegido[style*="#0B1F3B"] .ic{box-shadow:inset 0 0 0 1.5px #ffffff55}
 h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
+/* Zoom a la derecha */
+.leaflet-top.leaflet-right{top:calc(var(--seg-top) + 198px);right:4px}
+.leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #0B1F3B40!important;border-radius:14px!important;overflow:hidden}
+.leaflet-control-zoom a{width:48px!important;height:48px!important;line-height:46px!important;font-size:26px!important;
+  background:var(--papel)!important;color:var(--tinta)!important;border-bottom:1px solid var(--linea)!important}
+.leaflet-control-zoom a.leaflet-disabled{opacity:.4}
+/* ™ junto al logo */
+.tm{font-size:10px;font-weight:700;align-self:flex-start;margin-left:2px;color:var(--barra-tx);font-family:var(--marca-fuente)}
+.bv-logo-caja{display:flex;align-items:flex-start;justify-content:center}
+.bv-logo-caja .tm{font-size:14px;color:var(--marca-texto);margin-top:6px}
+
+/* Pregunta sobre los ejes: el color sigue el tema y lleva un halo del color contrario para leerse sobre cualquier zona del mapa */
+.pregunta{position:fixed;z-index:450;top:calc(var(--seg-top) + 58px);left:0;right:0;margin:0;padding:0 14px;
+  font-family:var(--marca-fuente);font-size:17px;font-weight:700;letter-spacing:.01em;color:var(--tinta);pointer-events:none;
+  text-shadow:0 0 3px var(--papel),0 0 6px var(--papel),0 0 10px var(--papel),0 1px 1px var(--papel)}
+
+/* Pie de marca: barra azul con el slogan, a lo ancho, en móvil y escritorio */
+.pie{position:fixed;z-index:440;left:0;right:0;bottom:0;min-height:var(--pie);padding:0 12px var(--seg-bot);
+  display:flex;align-items:center;justify-content:center;gap:6px;background:var(--marca-azul,#0A58FF);color:#fff;
+  font-family:var(--marca-fuente);font-size:13px;font-weight:600;letter-spacing:.01em;white-space:nowrap;overflow:hidden;
+  box-shadow:0 -2px 10px #0B1F3B33;pointer-events:none}
+.pie .pie-lema{display:none;font-weight:500;opacity:.85}
+.leaflet-bottom{bottom:calc(var(--seg-bot) + var(--pie))}
+@media (min-width:720px){
+  :root{--pie:40px}
+  .pie{font-size:15px}
+  .pie .pie-lema{display:inline}
+}

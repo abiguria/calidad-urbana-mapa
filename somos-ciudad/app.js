@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "2";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "3";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -49,6 +49,7 @@ const db = {
 
 /* ---------- Mapa ---------- */
 const mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([14.6349, -90.5069], 14);
+L.control.zoom({ position: "topright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(mapa);
 /* Tema claro / oscuro: "auto" sigue al teléfono; se puede fijar desde el menú */
 const OSCURO_MQ = matchMedia("(prefers-color-scheme: dark)");
 let tema = localStorage.getItem("sc_tema") || "auto";
@@ -465,8 +466,8 @@ $("#btnMenu").onclick = () => {
       <button id="mDemo">Cargar 13 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
-    <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
-    Plataforma de uso libre administrada por Syntropy, S.A. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
+    <p class="nota">SOMOS CIUDAD™ es una marca de Syntropy, S.A. Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
+    Plataforma de uso libre. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
   m.querySelector("#mTemas").onclick = ev => {
@@ -525,12 +526,16 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
-// Primera vez: bienvenida unos segundos (o al tocar «Entrar») y luego la regla de seguridad con la aceptación del aviso.
+// Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
-  const bv = $("#bienvenida"); bv.hidden = false;
-  let listo = false;
-  const seguir = () => { if (listo) return; listo = true; bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500); };
-  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 6000);
+  const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
+  bv.hidden = false; chk.checked = false; btn.disabled = true;
+  chk.onchange = () => { btn.disabled = !chk.checked; };
+  btn.onclick = () => {
+    if (!chk.checked) return;
+    localStorage.setItem("sc_aviso", AVISO_VERSION); localStorage.setItem("sc_aviso_fecha", new Date().toISOString());
+    bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500);
+  };
 }
 if ("serviceWorker" in navigator) {
   // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
