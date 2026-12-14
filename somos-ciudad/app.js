@@ -49,6 +49,7 @@ const db = {
 
 /* ---------- Mapa ---------- */
 const mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([14.6349, -90.5069], 14);
+L.control.zoom({ position: "topright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(mapa);
 /* Tema claro / oscuro: "auto" sigue al teléfono; se puede fijar desde el menú */
 const OSCURO_MQ = matchMedia("(prefers-color-scheme: dark)");
 let tema = localStorage.getItem("sc_tema") || "auto";
@@ -465,8 +466,8 @@ $("#btnMenu").onclick = () => {
       <button id="mDemo">Cargar 13 reportes de ejemplo cerca de mí</button>
       <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
     </div>
-    <p class="nota">Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
-    Plataforma de uso libre administrada por Syntropy, S.A. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
+    <p class="nota">SOMOS CIUDAD™ es una marca de Syntropy, S.A. Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
+    Plataforma de uso libre. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
   m.querySelector("#mTemas").onclick = ev => {
