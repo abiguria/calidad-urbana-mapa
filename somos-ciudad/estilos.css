@@ -234,7 +234,7 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 
 /* Pie de marca: barra azul con el slogan, a lo ancho, en móvil y escritorio */
 .pie{position:fixed;z-index:440;left:0;right:0;bottom:0;min-height:var(--pie);padding:0 12px var(--seg-bot);
-  display:flex;align-items:center;justify-content:center;gap:6px;background:var(--marca-azul,#0A58FF);color:#fff;
+  display:flex;align-items:center;justify-content:center;gap:6px;background:#0B1F3B;color:#F4EFE6;
   font-family:var(--marca-fuente);font-size:13px;font-weight:600;letter-spacing:.01em;white-space:nowrap;overflow:hidden;
   box-shadow:0 -2px 10px #0B1F3B33;pointer-events:none}
 .pie .pie-lema{display:none;font-weight:500;opacity:.85}
@@ -244,3 +244,6 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
   .pie{font-size:15px}
   .pie .pie-lema{display:inline}
 }
+
+/* Centrar en mi ubicación va pegado debajo de + / −, como un solo grupo de controles */
+.btn-centrar{top:calc(var(--seg-top) + 198px + 10px + 97px + 8px);bottom:auto;right:14px;border-radius:14px;box-shadow:0 2px 10px #0B1F3B40}
