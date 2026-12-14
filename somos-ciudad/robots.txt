@@ -1,2 +1,7 @@
 User-agent: *
-Disallow: /
+Allow: /
+Disallow: /moderar.html
+Disallow: /moderar
+Disallow: /api/
+
+Sitemap: https://somosciudad.app/sitemap.xml

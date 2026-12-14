@@ -1,17 +1,44 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-GT">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SOMOS CIUDAD™</title>
-<meta name="description" content="La Ciudad se Construye entre Todos. Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.">
+<title>SOMOS CIUDAD™ · Reporta y mejora tu ciudad en Guatemala</title>
+<meta name="description" content="Reporta baches, banquetas en mal estado, semáforos, paradas de bus, ciclovías, parques y servicios públicos en Guatemala. Mapa ciudadano, gratuito y anónimo para mejorar la movilidad y la ciudad entre todos.">
+<meta name="keywords" content="Guatemala, reportes ciudadanos, mapa ciudadano, baches, banquetas, aceras, semáforos, transporte público, paradas de bus, ciclovías, movilidad urbana, espacios públicos, parques, servicios públicos, ciencia ciudadana, auditoría urbana">
 <meta name="theme-color" content="#0B1F3B">
-<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-<meta name="googlebot" content="noindex, nofollow">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://somosciudad.app/">
+<meta name="application-name" content="SOMOS CIUDAD">
+<meta name="author" content="Syntropy, S.A.">
+<meta name="geo.region" content="GT">
+<meta name="geo.placename" content="Guatemala">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SOMOS CIUDAD">
+<meta property="og:locale" content="es_GT">
+<meta property="og:url" content="https://somosciudad.app/">
+<meta property="og:title" content="SOMOS CIUDAD · La Ciudad se Construye entre Todos">
+<meta property="og:description" content="Observa, reporta y transforma tu ciudad. Mapa ciudadano de Guatemala para reportar baches, banquetas, transporte, parques y servicios públicos.">
+<meta property="og:image" content="https://somosciudad.app/og-somos-ciudad.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SOMOS CIUDAD: Observa · Reporta · Transforma, sobre una vista aérea de la Ciudad de Guatemala">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SOMOS CIUDAD · La Ciudad se Construye entre Todos">
+<meta name="twitter:description" content="Mapa ciudadano de Guatemala para reportar y mejorar la movilidad, los espacios públicos y los servicios.">
+<meta name="twitter:image" content="https://somosciudad.app/og-somos-ciudad.jpg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"SOMOS CIUDAD","url":"https://somosciudad.app/",
+"description":"Reporta baches, banquetas en mal estado, semáforos, paradas de bus, ciclovías, parques y servicios públicos en Guatemala. Mapa ciudadano, gratuito y anónimo para mejorar la movilidad y la ciudad entre todos.","applicationCategory":"UtilitiesApplication","operatingSystem":"Android, iOS, Windows, macOS","inLanguage":"es-GT",
+"offers":{"@type":"Offer","price":"0","priceCurrency":"GTQ"},"areaServed":{"@type":"Country","name":"Guatemala"},
+"image":"https://somosciudad.app/og-somos-ciudad.jpg","slogan":"La Ciudad se Construye entre Todos",
+"publisher":{"@type":"Organization","name":"Syntropy, S.A.","url":"https://syntropy.earth","email":"info@syntropy.earth"}}
+</script>
 <meta name="color-scheme" content="light dark">
 <script>document.documentElement.dataset.tema = localStorage.getItem("sc_tema") || "auto";</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
+<link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/outfit-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/outfit-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -26,9 +53,11 @@
 <!-- Bienvenida (primera vez) -->
 <section class="bienvenida" id="bienvenida" hidden>
   <div class="bv-centro">
+    <h1 class="solo-lector">SOMOS CIUDAD: mapa ciudadano para reportar y mejorar la ciudad en Guatemala</h1>
     <div class="bv-logo-caja"><img class="bv-logo logo-claro" src="marca/logo-claro.png" alt="SOMOS CIUDAD"><img class="bv-logo logo-oscuro" src="marca/logo-oscuro.png" alt="SOMOS CIUDAD"><span class="tm">™</span></div>
     <p class="bv-slogan">La Ciudad se Construye entre Todos</p>
     <p class="bv-sub">Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.</p>
+    <p class="solo-lector">Reporta en tres toques baches, banquetas y aceras dañadas, semáforos, paradas de bus, ciclovías, parques, alumbrado, basura y servicios públicos en Guatemala. Gratis, anónimo y abierto: los reportes se revisan y se publican en un mapa colectivo.</p>
     <p class="bv-lema">Observa · Reporta · Transforma</p>
   </div>
   <label class="bv-acepto"><input type="checkbox" id="bvAcepto"><span>He leído y acepto la <a href="aviso.html" target="_blank" rel="noopener">liberación de responsabilidad y términos de uso</a>.</span></label>
