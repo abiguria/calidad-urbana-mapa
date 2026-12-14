@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "3";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "4";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -193,7 +193,7 @@ function avisoSeguridad(despues) {
     <p>Reporta si vas a pie, en bici detenido, de pasajero, o con el vehículo estacionado. Ningún reporte vale un accidente.</p>
     <p><b>Cómo funciona:</b> toca <b>Reportar</b>, elige el tema, el ícono y si es un problema, algo que funciona bien o una propuesta. El GPS y la hora se guardan solos. La foto es opcional, pero ayuda mucho.</p>
     <p style="font-size:13px;color:var(--gris)">No fotografíes caras, placas ni datos de otras personas. Tus reportes son anónimos y se revisan antes de publicarse.</p>
-    <p style="font-size:13px;color:var(--gris)">La información la aportan los usuarios: es de uso libre y puede tener errores u omisiones. Al continuar aceptas el <a href="aviso.html" target="_blank" rel="noopener">aviso legal y términos de uso</a>.</p>
+    <p style="font-size:13px;color:var(--gris)">La información la aportan los usuarios, es de dominio público y puede tener errores u omisiones. El uso que hagas de ella es tu responsabilidad. Para retirar información escribe a info@syntropy.earth. Al continuar aceptas el <a href="aviso.html" target="_blank" rel="noopener">aviso legal y términos de uso</a>.</p>
     <div class="acciones"><button class="btn-primario" id="mOk">Acepto y entiendo</button></div>`);
   m.querySelector("#mOk").onclick = () => { localStorage.setItem("sc_aviso", AVISO_VERSION); cerrarModal(); despues && despues(); };
 }
