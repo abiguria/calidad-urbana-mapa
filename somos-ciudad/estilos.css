@@ -200,7 +200,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-sub{margin:0;max-width:380px;color:var(--marca-sub);font-size:15px;line-height:1.5}
 .bv-lema{margin:18px 0 0;font-size:13px;font-weight:500;letter-spacing:.08em;color:var(--marca-naranja);text-transform:uppercase}
 .bv-entrar{background:var(--marca-naranja);color:#fff;font-weight:700;font-size:18px;padding:14px 48px;border-radius:14px;margin-bottom:18px}
-.bv-legal{color:var(--marca-texto);opacity:.7;font-size:13px}
+.bv-acepto{display:flex;gap:10px;align-items:flex-start;max-width:340px;margin-bottom:16px;font-size:14px;line-height:1.35;color:var(--marca-texto);text-align:left;cursor:pointer}
+.bv-acepto input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--marca-naranja)}
+.bv-acepto a{color:inherit;font-weight:700;text-decoration:underline}
+.bv-entrar:disabled{opacity:.4;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.bv-logo{animation:none}}
 .pin-ajuste{width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e03131;border:3px solid #fff;
   box-shadow:0 3px 10px #0006;margin-top:2px;cursor:grab}

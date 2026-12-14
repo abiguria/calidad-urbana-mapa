@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "2";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "3";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -526,12 +526,16 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
-// Primera vez: bienvenida unos segundos (o al tocar «Entrar») y luego la regla de seguridad con la aceptación del aviso.
+// Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
-  const bv = $("#bienvenida"); bv.hidden = false;
-  let listo = false;
-  const seguir = () => { if (listo) return; listo = true; bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500); };
-  $("#bvEntrar").onclick = seguir; setTimeout(seguir, 6000);
+  const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
+  bv.hidden = false; chk.checked = false; btn.disabled = true;
+  chk.onchange = () => { btn.disabled = !chk.checked; };
+  btn.onclick = () => {
+    if (!chk.checked) return;
+    localStorage.setItem("sc_aviso", AVISO_VERSION); localStorage.setItem("sc_aviso_fecha", new Date().toISOString());
+    bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500);
+  };
 }
 if ("serviceWorker" in navigator) {
   // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
