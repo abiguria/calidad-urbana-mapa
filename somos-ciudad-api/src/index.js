@@ -165,6 +165,13 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
+    // www.somosciudad.app y la dirección *.workers.dev llevan al dominio principal.
+    // Solo se redirige la navegación (no /api): así una app vieja abierta en workers.dev aún puede subir lo pendiente.
+    const dominio = env.DOMINIO;
+    if (dominio && url.hostname !== dominio && (url.hostname === "www." + dominio || (env.REDIRIGIR_WORKERS_DEV === "si" && url.hostname.endsWith(".workers.dev")))
+        && !p.startsWith("/api/") && (req.method === "GET" || req.method === "HEAD")) {
+      return Response.redirect(`https://${dominio}${p}${url.search}`, 301);
+    }
     try {
       if (p === "/api/reportes" && req.method === "GET") return listar(req, env);
       if (p === "/api/reportes" && req.method === "POST") return crear(req, env);
