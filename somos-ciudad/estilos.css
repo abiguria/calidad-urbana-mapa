@@ -196,12 +196,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-centro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .bv-logo{width:min(78vw,380px);height:auto;margin-bottom:28px;animation:aparece .8s ease-out both}
 @keyframes aparece{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
-.bv-slogan{margin:0 0 10px;font-size:clamp(22px,6vw,30px);font-weight:700;line-height:1.2}
+.bv-slogan{margin:0 0 10px;white-space:nowrap;font-size:min(30px,calc((100vw - 64px) / 16.6));font-weight:700;line-height:1.2}
 .bv-sub{margin:0;max-width:380px;color:var(--marca-sub);font-size:15px;line-height:1.5}
 .bv-lema{margin:18px 0 0;font-size:13px;font-weight:500;letter-spacing:.08em;color:var(--marca-naranja);text-transform:uppercase}
-.bv-entrar{background:var(--marca-naranja);color:#fff;font-weight:700;font-size:18px;padding:14px 48px;border-radius:14px;margin-bottom:18px}
-.bv-acepto{display:flex;gap:10px;align-items:flex-start;max-width:340px;margin-bottom:16px;font-size:14px;line-height:1.35;color:var(--marca-texto);text-align:left;cursor:pointer}
-.bv-acepto input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--marca-naranja)}
+.bv-entrar{align-self:center;background:var(--marca-naranja);color:#fff;font-weight:700;font-size:18px;padding:14px 48px;border-radius:14px;margin-bottom:18px}
+.bv-acepto{display:block;max-width:360px;margin:0 auto 16px;font-size:14px;line-height:1.5;color:var(--marca-texto);text-align:center;text-wrap:balance;cursor:pointer}
+.bv-acepto input{width:20px;height:20px;margin:0 8px 0 0;vertical-align:-4px;accent-color:var(--marca-naranja)}
 .bv-acepto a{color:inherit;font-weight:700;text-decoration:underline}
 .bv-entrar:disabled{opacity:.4;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.bv-logo{animation:none}}
@@ -224,8 +224,8 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 .leaflet-control-zoom a.leaflet-disabled{opacity:.4}
 /* ™ junto al logo */
 .tm{font-size:10px;font-weight:700;align-self:flex-start;margin-left:2px;color:var(--barra-tx);font-family:var(--marca-fuente)}
-.bv-logo-caja{display:flex;align-items:flex-start;justify-content:center}
-.bv-logo-caja .tm{font-size:14px;color:var(--marca-texto);margin-top:6px}
+.bv-logo-caja{position:relative;display:flex;align-items:flex-start;justify-content:center}
+.bv-logo-caja .tm{position:absolute;left:100%;top:0;font-size:14px;color:var(--marca-texto);margin:4px 0 0 4px}
 
 /* Pregunta sobre los ejes: el color sigue el tema y lleva un halo del color contrario para leerse sobre cualquier zona del mapa */
 .pregunta{position:fixed;z-index:450;top:calc(var(--seg-top) + 58px);left:0;right:0;margin:0;padding:0 14px;
