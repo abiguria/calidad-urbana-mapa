@@ -9,6 +9,12 @@
 //            GET  /api/municipalidades                       → puntos e insignias de municipalidades (prontitud)
 //            GET  /api/codigo?participante=ID                → código para invitar vecinos
 //            POST /api/invitado  {participante, codigo}      → registra quién te invitó (una vez)
+//            POST /api/celular/enviar {participante, telefono}  → manda código por SMS (Twilio Verify)
+//            POST /api/celular/verificar {participante, telefono, codigo} → verifica; si el número ya era de otra cuenta, la recupera
+//            POST /api/llave/opciones {participante}        → reto para crear una llave de acceso (Face ID / huella)
+//            POST /api/llave/registrar {participante, ...}  → guarda la clave pública; devuelve sesión de 10 min
+//            POST /api/llave/reto                           → reto para entrar con la llave
+//            POST /api/llave/entrar {...}                   → verifica la firma; devuelve participante y sesión (recupera la cuenta)
 //            POST /api/credencial {participante}             → credencial de rango de 10 min para canjear beneficios
 //            GET  /api/credencial/:codigo                    → el comercio verifica la credencial
 // Moderación (Authorization: Bearer MOD_KEY):
@@ -60,8 +66,19 @@ function aPublico(r) {
     foto_url: r.foto_publica ? `/api/fotos/${r.id}` : null,
     sigue: r.sigue, resuelto: r.resuelto, ultimaConfirmacion: r.ultimaConfirmacion,
     estado: resuelto ? "resuelto" : "activo",
-    participante: r.participante  // anónimo; permite saber cuáles son míos
+    // Huella del autor (SHA-256 recortado): el teléfono reconoce sus reportes sin exponer el identificador,
+    // que funciona como código de respaldo para recuperar puntos.
+    participante: r.huella
   };
+}
+async function huella(id) {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id || "")));
+  return [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function conHuellas(rows) {
+  const cache = new Map();
+  for (const r of rows) { if (!cache.has(r.participante)) cache.set(r.participante, await huella(r.participante)); r.huella = cache.get(r.participante); }
+  return rows;
 }
 function safeJson(s, d) { try { return JSON.parse(s) ?? d; } catch { return d; } }
 
@@ -76,7 +93,7 @@ async function listar(req, env) {
   const { results } = await env.DB.prepare(
     `${SELECT_PUBLICO} WHERE r.moderacion = 'aprobado' AND r.lat BETWEEN ?1 AND ?2 AND r.lon BETWEEN ?3 AND ?4
      GROUP BY r.id ORDER BY r.recibido DESC LIMIT 2000`).bind(s, n, w, e).all();
-  return json({ ok: true, reportes: results.map(aPublico) }, 200, { "cache-control": "public, max-age=30" });
+  return json({ ok: true, reportes: (await conHuellas(results)).map(aPublico) }, 200, { "cache-control": "public, max-age=30" });
 }
 
 async function crear(req, env) {
@@ -179,7 +196,9 @@ async function impacto(req, env) {
   const puntos = mod.aprobado * PUNTOS.aprobado + validaciones * PUNTOS.validacion + resueltos * PUNTOS.resuelto + invitacionesValidas * PUNTOS.invitacion;
   let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1][1]) i++;
   const sig = RANGOS[i + 1];
-  return json({ ok: true, puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
+  const cel = await env.DB.prepare("SELECT 1 FROM celulares WHERE participante = ?").bind(p).first().catch(() => null);
+  const llave = await env.DB.prepare("SELECT 1 FROM llaves WHERE participante = ?").bind(p).first().catch(() => null);
+  return json({ ok: true, llave: !!llave, celular: !!cel, verificacion: smsActivo(env), puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
     desde: RANGOS[i][1], aprobados: mod.aprobado, en_revision: mod.pendiente, no_publicados: mod.rechazado,
     validaciones, resueltos, invitados: invitacionesValidas, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
 }
@@ -337,6 +356,148 @@ async function registrarInvitado(req, env) {
   return json({ ok: true, registrado: !!r.meta.changes });
 }
 
+/* ---------- Verificación de celular (Twilio Verify) ----------
+   Reportar sigue siendo anónimo. El celular solo se pide para canjear beneficios con aliados (una persona = una cuenta)
+   y sirve para recuperar la cuenta en otro teléfono. Se guarda una huella HMAC del número, nunca el número. */
+const smsActivo = env => !!(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SID);
+function normalizarTel(t) {
+  const d = String(t || "").replace(/[^0-9+]/g, "");
+  const m = d.match(/^(?:\+?502)?([2-7][0-9]{7})$/);   // Guatemala: 8 dígitos
+  return m ? "+502" + m[1] : null;
+}
+async function huellaTel(env, tel) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.TEL_SALT || env.MOD_KEY || "somos-ciudad"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const b = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(tel)));
+  return [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function twilio(env, ruta, datos) {
+  const r = await fetch(`${env.TWILIO_API || "https://verify.twilio.com"}/v2/Services/${env.TWILIO_VERIFY_SID}/${ruta}`, {
+    method: "POST", body: new URLSearchParams(datos),
+    headers: { authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`), "content-type": "application/x-www-form-urlencoded" } });
+  return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+}
+async function enviarSms(req, env) {
+  if (!smsActivo(env)) return error("La verificación por celular aún no está activa", 503);
+  const b = await req.json().catch(() => null);
+  const tel = normalizarTel(b?.telefono);
+  if (!b || !ID.test(b.participante || "") || !tel) return error("Escribe un celular de Guatemala de 8 dígitos");
+  const h = await huellaTel(env, tel), hora = new Date(Date.now() - 3600000).toISOString(), dia = new Date(Date.now() - 86400000).toISOString();
+  const a = await env.DB.prepare("SELECT COUNT(*) AS n FROM envios_sms WHERE participante = ? AND creado > ?").bind(b.participante, hora).first();
+  const t = await env.DB.prepare("SELECT COUNT(*) AS n FROM envios_sms WHERE tel_huella = ? AND creado > ?").bind(h, dia).first();
+  if (a.n >= 3 || t.n >= 5) return error("Demasiados intentos. Prueba más tarde", 429);
+  const r = await twilio(env, "Verifications", { To: tel, Channel: "sms", Locale: "es" });
+  if (!r.ok) return error("No se pudo enviar el SMS. Revisa el número", 502);
+  await env.DB.prepare("INSERT INTO envios_sms (participante, tel_huella, creado) VALUES (?, ?, ?)").bind(b.participante, h, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+async function verificarSms(req, env) {
+  if (!smsActivo(env)) return error("La verificación por celular aún no está activa", 503);
+  const b = await req.json().catch(() => null);
+  const tel = normalizarTel(b?.telefono);
+  if (!b || !ID.test(b.participante || "") || !tel || !/^[0-9]{4,10}$/.test(b.codigo || "")) return error("Código inválido");
+  const r = await twilio(env, "VerificationCheck", { To: tel, Code: b.codigo });
+  if (!r.ok || r.j.status !== "approved") return error("El código no coincide o ya venció", 400);
+  const h = await huellaTel(env, tel);
+  const dueño = await env.DB.prepare("SELECT participante FROM celulares WHERE tel_huella = ?").bind(h).first();
+  if (dueño && dueño.participante !== b.participante) return json({ ok: true, recuperar: dueño.participante });  // ese número ya tenía cuenta: se recupera
+  await env.DB.prepare(`INSERT INTO celulares (participante, tel_huella, verificado) VALUES (?, ?, ?)
+    ON CONFLICT (participante) DO UPDATE SET tel_huella = excluded.tel_huella, verificado = excluded.verificado`).bind(b.participante, h, new Date().toISOString()).run();
+  return json({ ok: true, verificado: true });
+}
+
+/* ---------- Llaves de acceso (WebAuthn): Face ID o huella del propio teléfono ----------
+   La biometría nunca sale del teléfono: el servidor solo guarda una clave pública y verifica firmas.
+   La llave se sincroniza con iCloud / Google, así que en un teléfono nuevo se recupera la cuenta. */
+const b64u = {
+  de: s => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)), c => c.charCodeAt(0)),
+  a: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+};
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+const aleatorio = n => b64u.a(crypto.getRandomValues(new Uint8Array(n)));
+async function nuevoReto(env, participante) {
+  const reto = aleatorio(32), ahora = new Date();
+  await env.DB.prepare("DELETE FROM retos_llave WHERE expira < ?").bind(ahora.toISOString()).run();
+  await env.DB.prepare("INSERT INTO retos_llave (reto, participante, expira) VALUES (?, ?, ?)").bind(reto, participante, new Date(+ahora + 300000).toISOString()).run();
+  return reto;
+}
+async function usarReto(env, reto) {
+  const r = await env.DB.prepare("SELECT participante FROM retos_llave WHERE reto = ? AND expira > ?").bind(reto, new Date().toISOString()).first();
+  if (r) await env.DB.prepare("DELETE FROM retos_llave WHERE reto = ?").bind(reto).run();
+  return r;
+}
+async function nuevaSesion(env, participante) {
+  const token = aleatorio(24);
+  await env.DB.prepare("DELETE FROM sesiones_llave WHERE expira < ?").bind(new Date().toISOString()).run();
+  await env.DB.prepare("INSERT INTO sesiones_llave (token, participante, expira) VALUES (?, ?, ?)").bind(token, participante, new Date(Date.now() + 600000).toISOString()).run();
+  return token;
+}
+// Origen de la página (lo pone el navegador). Solo se aceptan el dominio oficial, el propio host y localhost (pruebas).
+function origenLlave(req, env) {
+  const o = req.headers.get("origin") || new URL(req.url).origin;
+  const h = new URL(o).hostname;
+  const ok = [env.DOMINIO, new URL(req.url).hostname, "localhost"].filter(Boolean);
+  if (!ok.includes(h) || (h !== "localhost" && !o.startsWith("https://"))) throw new Error("origen");
+  return { origen: o, rpId: h };
+}
+function leerCliente(req, env, datosB64, tipo) {
+  const c = JSON.parse(new TextDecoder().decode(b64u.de(datosB64)));
+  if (c.type !== tipo) throw new Error("tipo");
+  if (c.origin !== origenLlave(req, env).origen) throw new Error("origen");
+  return c;
+}
+async function opcionesLlave(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  let host; try { host = origenLlave(req, env).rpId; } catch { return error("Origen no permitido", 403); }
+  const reto = await nuevoReto(env, b.participante);
+  const etiqueta = "Vecino " + b.participante.replace(/-/g, "").slice(0, 4).toUpperCase();
+  return json({ ok: true, reto, rp: { id: host, name: "SOMOS CIUDAD" }, usuario: { id: b64u.a(new TextEncoder().encode(b.participante)), nombre: etiqueta } });
+}
+async function registrarLlave(req, env) {
+  const b = await req.json().catch(() => null);
+  try {
+    if (!b || !ID.test(b.participante || "") || !b.id || !b.clave || ![-7, -257].includes(b.alg)) throw new Error("datos");
+    const c = leerCliente(req, env, b.clientDataJSON, "webauthn.create");
+    const r = await usarReto(env, c.challenge);
+    if (!r || r.participante !== b.participante) throw new Error("reto");
+    await crypto.subtle.importKey("spki", b64u.de(b.clave), b.alg === -7 ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    await env.DB.prepare("INSERT OR REPLACE INTO llaves (id, participante, clave, alg, creado) VALUES (?, ?, ?, ?, ?)")
+      .bind(b.id, b.participante, b.clave, b.alg, new Date().toISOString()).run();
+    return json({ ok: true, sesion: await nuevaSesion(env, b.participante) });
+  } catch (e) { return error("No se pudo guardar la llave", 400); }
+}
+function derARaw(der) {   // firma ECDSA de WebAuthn (DER) → r||s de 64 bytes para WebCrypto
+  let i = 2; if (der[1] & 0x80) i += der[1] & 0x7f;
+  const parte = () => { i++; const n = der[i++]; let v = der.slice(i, i + n); i += n; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = parte(), s = parte(), out = new Uint8Array(64); out.set(r); out.set(s, 32); return out;
+}
+async function retoEntrar(req, env) {
+  let rpId; try { rpId = origenLlave(req, env).rpId; } catch { return error("Origen no permitido", 403); }
+  return json({ ok: true, reto: await nuevoReto(env, null), rpId });
+}
+async function entrarLlave(req, env) {
+  const b = await req.json().catch(() => null);
+  try {
+    if (!b?.id || !b.clientDataJSON || !b.authenticatorData || !b.signature) throw new Error("datos");
+    const c = leerCliente(req, env, b.clientDataJSON, "webauthn.get");
+    if (!(await usarReto(env, c.challenge))) throw new Error("reto");
+    const k = await env.DB.prepare("SELECT participante, clave, alg FROM llaves WHERE id = ?").bind(b.id).first();
+    if (!k) return error("Esa llave no está registrada en SOMOS CIUDAD", 404);
+    const auth = b64u.de(b.authenticatorData);
+    const rpHash = await sha256(new TextEncoder().encode(origenLlave(req, env).rpId));
+    if (!rpHash.every((x, i) => x === auth[i])) throw new Error("rp");
+    if (!(auth[32] & 0x01) || !(auth[32] & 0x04)) throw new Error("uv");   // presencia y verificación del usuario
+    const firmado = new Uint8Array([...auth, ...(await sha256(b64u.de(b.clientDataJSON)))]);
+    const es = k.alg === -7;
+    const pub = await crypto.subtle.importKey("spki", b64u.de(k.clave), es ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const firma = es ? derARaw(b64u.de(b.signature)) : b64u.de(b.signature);
+    const ok = await crypto.subtle.verify(es ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, pub, firma, firmado);
+    if (!ok) throw new Error("firma");
+    await env.DB.prepare("UPDATE llaves SET usado = ? WHERE id = ?").bind(new Date().toISOString(), b.id).run();
+    return json({ ok: true, participante: k.participante, sesion: await nuevaSesion(env, k.participante) });
+  } catch (e) { return error("No se pudo confirmar la llave", 400); }
+}
+
 /* ---------- Credencial de rango para canjear beneficios con aliados ---------- */
 async function rangoDe(env, p) {
   const res = await impacto(new Request("https://x/api/impacto?participante=" + encodeURIComponent(p)), env);
@@ -345,6 +506,14 @@ async function rangoDe(env, p) {
 async function crearCredencial(req, env) {
   const b = await req.json().catch(() => null);
   if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  // Canjear beneficios exige confirmar con la llave de acceso (Face ID / huella) en los últimos 10 minutos.
+  const ses = await env.DB.prepare("SELECT 1 FROM sesiones_llave WHERE token = ? AND participante = ? AND expira > ?")
+    .bind(String(b.sesion || ""), b.participante, new Date().toISOString()).first();
+  if (!ses) return error("Confirma con tu llave de acceso", 401);
+  if (smsActivo(env)) {
+    const cel = await env.DB.prepare("SELECT 1 FROM celulares WHERE participante = ?").bind(b.participante).first();
+    if (!cel) return error("Verifica tu celular para canjear beneficios", 403);
+  }
   const j = await rangoDe(env, b.participante);
   if (!j) return error("No se pudo calcular el rango", 500);
   const expira = new Date(Date.now() + 10 * 60000).toISOString();
@@ -388,6 +557,12 @@ export default {
       if (p === "/api/codigo" && req.method === "GET") return miCodigo(req, env);
       if (p === "/api/invitado" && req.method === "POST") return registrarInvitado(req, env);
       if (p === "/api/credencial" && req.method === "POST") return crearCredencial(req, env);
+      if (p === "/api/llave/opciones" && req.method === "POST") return opcionesLlave(req, env);
+      if (p === "/api/llave/registrar" && req.method === "POST") return registrarLlave(req, env);
+      if (p === "/api/llave/reto" && req.method === "POST") return retoEntrar(req, env);
+      if (p === "/api/llave/entrar" && req.method === "POST") return entrarLlave(req, env);
+      if (p === "/api/celular/enviar" && req.method === "POST") return enviarSms(req, env);
+      if (p === "/api/celular/verificar" && req.method === "POST") return verificarSms(req, env);
       if ((m = p.match(/^\/api\/credencial\/([A-Za-z2-9]{6})$/)) && req.method === "GET") return verCredencial(env, m[1]);
       if (p.startsWith("/api/mod")) {
         if (!esModerador(req, env)) return error("No autorizado", 401);

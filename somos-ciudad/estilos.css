@@ -386,3 +386,17 @@ html.oscuro .etiqueta-zona{color:#9DBBFF}
 .etiqueta-limite::before{display:none}
 .etiqueta-zona{color:#0A58FF;font-size:11px;text-transform:none;letter-spacing:.02em}
 .ver-etq-municipio .etiqueta-municipio,.ver-etq-zona .etiqueta-zona{display:block}
+/* Código de respaldo */
+.codigo-respaldo{font:700 19px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;text-align:center;background:var(--fondo);border:2px dashed #FF7A00;
+  border-radius:14px;padding:14px 10px;margin:6px 0 4px;word-break:break-all;user-select:all;-webkit-user-select:all}
+.recuperar summary{cursor:pointer;padding:8px 2px;font-weight:600;color:var(--texto2)}
+.recuperar{display:grid;gap:8px}
+.recuperar input{font:600 16px ui-monospace,Menlo,monospace;padding:12px;border-radius:12px;border:1.5px solid #0B1F3B33;background:var(--papel);color:var(--tinta);width:100%;box-sizing:border-box;text-transform:uppercase}
+.recuperar small{color:var(--texto2);font-size:12px}
+/* Verificación de celular */
+.cel-paso{display:grid;gap:10px;margin:8px 0}
+.cel-campo{display:flex;align-items:center;border:1.5px solid #0B1F3B33;border-radius:12px;overflow:hidden;background:var(--papel)}
+.cel-campo span{padding:12px;font-weight:700;background:var(--fondo)}
+.cel-campo input{flex:1;border:0;padding:12px;font:600 18px Outfit,system-ui,sans-serif;background:transparent;color:var(--tinta);min-width:0}
+.cel-codigo{font:700 24px ui-monospace,Menlo,monospace;letter-spacing:.3em;text-align:center;padding:12px;border-radius:12px;border:1.5px solid #0B1F3B33;background:var(--papel);color:var(--tinta)}
+.btn-link{background:none;border:0;color:#0A58FF;font-weight:600;padding:6px}

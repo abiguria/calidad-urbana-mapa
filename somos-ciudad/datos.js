@@ -2,7 +2,7 @@
 // SOMOS CIUDAD: catálogo de ejes y categorías (versión 0.1 del prototipo).
 // Cada categoría: id, texto corto bajo el ícono, ícono (Maki "m-" o Temaki "t-"), etiqueta OSM cuando existe.
 window.CATALOGO = {
-  version: "0.8",
+  version: "0.9",
   ejes: [
     { id: "caminar", nombre: "Caminando", color: "#FF7A00", icono: "t-pedestrian", categorias: [
       { id: "banqueta", txt: "Banqueta mala o sin banqueta", ic: "t-pedestrian", osm: "sidewalk=no / smoothness=bad" },

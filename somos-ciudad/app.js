@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "4";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "5";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -23,6 +23,12 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 /* ---------- Participante anónimo ---------- */
 let participante = localStorage.getItem("sc_participante");
 if (!participante) { participante = uid(); localStorage.setItem("sc_participante", participante); }
+/* Huella pública del participante: el servidor no publica el identificador (es el código de respaldo). */
+let miHuella = null;
+const huellaLista = (async () => { try {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(participante)));
+  miHuella = [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, "0")).join("");
+} catch { } })();
 
 /* ---------- Base local (IndexedDB) ---------- */
 const db = {
@@ -188,7 +194,8 @@ async function traerRemotos() {
     const res = await fetch(`${API}/reportes`, { cache: "no-store" });
     if (!res.ok) return;
     const j = await res.json();
-    remotos = j.reportes || [];
+    await huellaLista;
+    remotos = (j.reportes || []).map(r => r.participante && r.participante === miHuella ? { ...r, participante } : r);
     localStorage.setItem("sc_remotos", JSON.stringify(remotos));
     recargar();
   } catch { /* sin señal: se usa la copia guardada */ }
@@ -604,11 +611,12 @@ function abrirImpacto() {
       <li><b>+${PUNTOS.resuelto}</b> cuando un problema que reportaste se resuelve</li>
       <li><b>+${PUNTOS.invitacion}</b> por cada vecino que invitas, cuando publica su primer reporte</li>
     </ul>
-    <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo y queda en este teléfono; no pedimos nombre ni correo. Hay un límite de validaciones por día.</p>
+    <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo; no pedimos nombre ni correo. Guarda tu código de respaldo para no perder tus puntos si cambias de teléfono. Hay un límite de validaciones por día.</p>
     <button class="btn-primario btn-compartir" id="iCompartir">Compartir mi logro</button>
     <div class="rangos">${RANGOS.map((x, k) => { const a = aliadoDe(x.rango)[0];
       return `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small>${a ? `<em class="apoyo">Con el apoyo de ${esc(a.nombre)}</em>` : ""}</div>`; }).join("")}</div>
     <div class="menu-lista">
+      <button id="iRespaldo">🔐 Guarda tus puntos <small>Face ID, huella o código de respaldo para usarlos en otro teléfono</small></button>
       <button id="iInvitar">🤝 Invita a un vecino <small>+${PUNTOS.invitacion} pts cuando publique su primer reporte</small></button>
       <button id="iBeneficios">🎁 Beneficios por rango</button>
       <button id="iComunidad">🏆 Retos del mes y municipalidades</button>
@@ -618,6 +626,7 @@ function abrirImpacto() {
   m.querySelector("#iCerrar").onclick = cerrarHoja;
   m.querySelector("#iCompartir").onclick = () => compartirLogro();
   m.querySelector("#iInvitar").onclick = invitar;
+  m.querySelector("#iRespaldo").onclick = respaldo;
   m.querySelector("#iBeneficios").onclick = abrirBeneficios;
   m.querySelector("#iComunidad").onclick = abrirComunidad;
   traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
@@ -759,11 +768,173 @@ function abrirBeneficios() {
   m.querySelector("#bAtras").onclick = abrirImpacto;
   m.querySelector("#bCredencial").onclick = credencial;
 }
+/* ---------- Llave de acceso (passkey): Face ID o huella del propio teléfono ----------
+   La biometría nunca sale del teléfono; el servidor solo guarda la clave pública. La llave se sincroniza con
+   iCloud / Google, así que en un teléfono nuevo se recupera la cuenta con la misma cara o huella. */
+const b64u = {
+  de: s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0)),
+  a: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+};
+const hayLlaves = () => !!(window.PublicKeyCredential && navigator.credentials?.create);
+const apiPost = async (ruta, datos) => { try { return await (await fetch(`${API}/${ruta}`, { method: "POST",
+  headers: { "content-type": "application/json" }, body: JSON.stringify(datos) })).json(); } catch { return { ok: false, error: "Sin conexión" }; } };
+async function llaveCrear() {
+  const o = await apiPost("llave/opciones", { participante });
+  if (!o.ok) throw new Error(o.error || "Sin conexión");
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: b64u.de(o.reto), rp: o.rp,
+    user: { id: b64u.de(o.usuario.id), name: o.usuario.nombre, displayName: o.usuario.nombre },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+    attestation: "none", timeout: 120000 } });
+  const r = cred.response;
+  if (!r.getPublicKey) throw new Error("Tu navegador no permite llaves de acceso todavía");
+  const j = await apiPost("llave/registrar", { participante, id: b64u.a(cred.rawId), clientDataJSON: b64u.a(r.clientDataJSON),
+    clave: b64u.a(r.getPublicKey()), alg: r.getPublicKeyAlgorithm() });
+  if (!j.ok) throw new Error(j.error || "No se pudo guardar la llave");
+  if (impactoDatos) { impactoDatos.llave = true; localStorage.setItem("sc_impacto", JSON.stringify(impactoDatos)); }
+  return j.sesion;
+}
+async function llaveEntrar() {
+  const o = await apiPost("llave/reto", {});
+  if (!o.ok) throw new Error(o.error || "Sin conexión");
+  const cred = await navigator.credentials.get({ publicKey: { challenge: b64u.de(o.reto), rpId: o.rpId, userVerification: "required", timeout: 120000 } });
+  const r = cred.response;
+  const j = await apiPost("llave/entrar", { id: b64u.a(cred.rawId), clientDataJSON: b64u.a(r.clientDataJSON),
+    authenticatorData: b64u.a(r.authenticatorData), signature: b64u.a(r.signature) });
+  if (!j.ok) throw new Error(j.error || "No se pudo confirmar");
+  return j;
+}
+function cambiarCuenta(id, aviso) {
+  localStorage.setItem("sc_participante_anterior", participante); localStorage.setItem("sc_participante", id);
+  ["sc_impacto", "sc_invitado_ok"].forEach(k => localStorage.removeItem(k));
+  toast(aviso); setTimeout(() => location.reload(), 1200);
+}
+const errLlave = e => e?.name === "NotAllowedError" ? "Se canceló la confirmación" : (e?.message || "No se pudo usar la llave");
+/* Confirma la identidad con Face ID / huella y devuelve una sesión de 10 minutos (crea la llave la primera vez). */
+function confirmarConLlave(texto) {
+  return new Promise(ok => {
+    if (!hayLlaves()) { toast("Este navegador no permite Face ID ni huella. Actualiza tu teléfono o usa Chrome o Safari"); return ok(null); }
+    const nueva = !impactoDatos?.llave;
+    const m = modal(`<div class="grande">🔐</div><h2>${nueva ? "Protege tus puntos con Face ID" : "Confirma que eres tú"}</h2>
+      <p>${esc(texto)}</p>
+      <p class="nota" style="text-align:left">Tu cara o tu huella nunca salen del teléfono: SOMOS CIUDAD solo recibe una firma digital. ${nueva ? "La llave se guarda en tu cuenta de iCloud o Google: si cambias de teléfono, recuperas tus puntos con la misma cara o huella." : ""}</p>
+      <div class="acciones"><button class="btn-primario" id="lSi">${nueva ? "Activar Face ID o huella" : "Confirmar con Face ID o huella"}</button>
+      <button class="btn-sec" id="lNo">Ahora no</button></div>`);
+    m.querySelector("#lNo").onclick = () => { cerrarModal(); ok(null); };
+    m.querySelector("#lSi").onclick = async ev => {
+      ev.target.disabled = true;
+      try {
+        if (nueva) { const sesion = await llaveCrear(); cerrarModal(); toast("✔ Face ID / huella activados"); return ok(sesion); }
+        const j = await llaveEntrar(); cerrarModal();
+        if (j.participante !== participante) { cambiarCuenta(j.participante, "Esa llave es de otra cuenta tuya: cambiando…"); return ok(null); }
+        ok(j.sesion);
+      } catch (e) { ev.target.disabled = false; toast(errLlave(e)); }
+    };
+  });
+}
+
+/* ---------- Verificación de celular por SMS (solo para canjear beneficios y recuperar la cuenta) ---------- */
+function verificarCelular(siguiente, texto) {
+  let tel = "";
+  const post = async (ruta, datos) => { try { return await (await fetch(`${API}/celular/${ruta}`, { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, ...datos }) })).json(); } catch { return { ok: false, error: "Sin conexión" }; } };
+  const m = modal(`<h2>📱 Verifica tu celular</h2>
+    <p>${esc(texto)}</p>
+    <div class="cel-paso" id="vPaso1">
+      <label class="cel-campo"><span>+502</span><input id="vTel" inputmode="numeric" autocomplete="tel-national" maxlength="9" placeholder="5555 1234"></label>
+      <button class="btn-primario" id="vEnviar">Enviarme un código por SMS</button>
+    </div>
+    <div class="cel-paso" id="vPaso2" hidden>
+      <input id="vCodigo" class="cel-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Código">
+      <button class="btn-primario" id="vVerificar">Verificar</button>
+      <button class="btn-link" id="vOtro">Cambiar número o reenviar</button>
+    </div>
+    <div class="acciones"><button class="btn-sec" id="vCerrar">Cancelar</button></div>`);
+  m.querySelector("#vCerrar").onclick = cerrarModal;
+  m.querySelector("#vOtro").onclick = () => { m.querySelector("#vPaso2").hidden = true; m.querySelector("#vPaso1").hidden = false; };
+  m.querySelector("#vEnviar").onclick = async ev => {
+    tel = m.querySelector("#vTel").value.replace(/\D/g, "");
+    if (!/^[2-7]\d{7}$/.test(tel)) return toast("Escribe tu celular de 8 dígitos");
+    ev.target.disabled = true; const j = await post("enviar", { telefono: tel }); ev.target.disabled = false;
+    if (!j.ok) return toast(j.error || "No se pudo enviar el SMS");
+    m.querySelector("#vPaso1").hidden = true; m.querySelector("#vPaso2").hidden = false; m.querySelector("#vCodigo").focus();
+    toast("Te enviamos un código por SMS");
+  };
+  m.querySelector("#vVerificar").onclick = async ev => {
+    const codigo = m.querySelector("#vCodigo").value.replace(/\D/g, "");
+    if (codigo.length < 4) return toast("Escribe el código que te llegó");
+    ev.target.disabled = true; const j = await post("verificar", { telefono: tel, codigo }); ev.target.disabled = false;
+    if (!j.ok) return toast(j.error || "El código no coincide");
+    if (j.recuperar) {   // ese número ya tenía cuenta: este teléfono pasa a usarla
+      localStorage.setItem("sc_participante_anterior", participante); localStorage.setItem("sc_participante", j.recuperar);
+      ["sc_impacto", "sc_invitado_ok"].forEach(k => localStorage.removeItem(k));
+      toast("Ese número ya tenía cuenta: recuperando tus puntos…"); return setTimeout(() => location.reload(), 1200);
+    }
+    if (impactoDatos) { impactoDatos.celular = true; localStorage.setItem("sc_impacto", JSON.stringify(impactoDatos)); }
+    cerrarModal(); toast("✔ Celular verificado"); if (siguiente) siguiente();
+  };
+}
+
+/* ---------- Código de respaldo: el identificador anónimo, para recuperar puntos en otro teléfono ---------- */
+const formatoCodigo = id => "SC-" + id.replace(/-/g, "").toUpperCase().match(/.{1,4}/g).join("-");
+const leerCodigo = t => {
+  const limpio = String(t || "").trim().replace(/^SC-?/i, "").replace(/[\s-]/g, "").toLowerCase();
+  if (/^[0-9a-f]{32}$/.test(limpio)) return limpio.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return /^[0-9a-z]{6,64}$/.test(limpio) ? limpio : null;
+};
+function respaldo() {
+  const codigo = formatoCodigo(participante);
+  const m = modal(`<h2>🔑 Tu código de respaldo</h2>
+    <p>Con este código recuperas tus puntos y tu rango en otro teléfono o navegador. Guárdalo en tus notas o tómale captura. <b>No lo compartas</b>: quien lo tenga puede usar tus puntos.</p>
+    <div class="codigo-respaldo" id="rCodigo">${esc(codigo)}</div>
+    <div class="acciones">
+      <button class="btn-primario" id="rCopiar">Copiar código</button>
+      <details class="recuperar"><summary>Tengo un código de otro teléfono</summary>
+        <input id="rEntrada" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SC-XXXX-XXXX-…">
+        <button class="btn-sec" id="rUsar">Recuperar mis puntos</button>
+        <small>Este teléfono pasará a usar ese código. Los reportes guardados aquí se quedan aquí.</small>
+      </details>
+      ${hayLlaves() && !impactoDatos?.llave ? `<button class="btn-primario" id="rProteger">🔐 Proteger con Face ID o huella</button>` : ""}
+      ${hayLlaves() ? `<button class="btn-sec" id="rLlave">🔓 Recuperar mis puntos con Face ID o huella</button>` : ""}
+      ${impactoDatos?.verificacion ? `<button class="btn-sec" id="rCelular">📱 ${impactoDatos.celular ? "Tu celular ya está verificado" : "Recuperar o asegurar con mi celular"}</button>` : ""}
+      <button class="btn-sec" id="rCerrar">Cerrar</button>
+    </div>`);
+  m.querySelector("#rCerrar").onclick = cerrarModal;
+  m.querySelector("#rProteger")?.addEventListener("click", () => { cerrarModal(); confirmarConLlave("Activa tu llave una vez y tus puntos quedan ligados a tu cara o huella."); });
+  m.querySelector("#rLlave")?.addEventListener("click", async () => {
+    try {
+      const j = await llaveEntrar();
+      if (j.participante === participante) return toast("Este teléfono ya está usando tu cuenta");
+      cambiarCuenta(j.participante, "Listo: recuperando tus puntos…");
+    } catch (e) { toast(errLlave(e)); }
+  });
+  m.querySelector("#rCelular")?.addEventListener("click", () => { if (impactoDatos.celular) return toast("Si cambias de teléfono, verifica el mismo número y recuperas tus puntos");
+    verificarCelular(null, "Verifica tu número una vez. Si cambias de teléfono, verificas el mismo número y recuperas tus puntos. Tu número no se publica; guardamos solo una huella cifrada."); });
+  m.querySelector("#rCopiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(codigo); toast("Código copiado: guárdalo en un lugar seguro"); }
+    catch { const r = document.createRange(); r.selectNodeContents(m.querySelector("#rCodigo")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selecciona y copia el código"); }
+  };
+  m.querySelector("#rUsar").onclick = () => {
+    const id = leerCodigo(m.querySelector("#rEntrada").value);
+    if (!id) return toast("Ese código no es válido. Revísalo e intenta de nuevo");
+    if (id === participante) return toast("Ese ya es el código de este teléfono");
+    localStorage.setItem("sc_participante_anterior", participante);
+    localStorage.setItem("sc_participante", id);
+    ["sc_impacto", "sc_invitado_ok"].forEach(k => localStorage.removeItem(k));
+    toast("Listo: recuperando tus puntos…"); setTimeout(() => location.reload(), 900);
+  };
+}
 async function credencial() {
   if (!API || !navigator.onLine) return toast("La credencial necesita conexión");
+  const sesion = await confirmarConLlave("Para mostrar tu credencial de beneficios confirmamos que eres el dueño de estos puntos.");
+  if (!sesion) return;
+  if (impactoDatos?.verificacion && !impactoDatos.celular) return verificarCelular(credencial,
+    "Para canjear beneficios con aliados verificamos tu celular una sola vez. Así cada beneficio llega a una persona real. Tu número no se publica ni se comparte; guardamos solo una huella cifrada.");
   let j;
-  try { j = await (await fetch(`${API}/credencial`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante }) })).json(); }
+  try { j = await (await fetch(`${API}/credencial`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, sesion }) })).json(); }
   catch { return toast("Sin conexión: intenta de nuevo"); }
+  if (!j.ok && /celular/i.test(j.error || "")) { if (impactoDatos) impactoDatos.verificacion = true; return verificarCelular(credencial, "Para canjear beneficios con aliados verificamos tu celular una sola vez."); }
   if (!j.ok) return toast("No se pudo crear la credencial");
   const r = RANGOS.find(x => x.rango === j.rango) || RANGOS[0];
   const m = modal(`<div class="credencial">
