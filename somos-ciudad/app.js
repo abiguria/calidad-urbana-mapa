@@ -44,7 +44,8 @@ const db = {
     const d = await this.abrir();
     return new Promise((ok, mal) => {
       const t = d.transaction("reportes", modo); const s = t.objectStore("reportes");
-      const res = fn(s); t.oncomplete = () => ok(res && res.result); t.onerror = () => mal(t.error);
+      const res = fn(s); t.oncomplete = () => ok(res && res.result);
+      t.onerror = () => mal(t.error); t.onabort = () => mal(t.error || new Error("Transacción cancelada"));
     });
   },
   todos() { return this.tx("readonly", s => s.getAll()); },
@@ -383,7 +384,7 @@ function pasoEnviar() {
     if (t.closest("#bFoto")) $("#inputFoto").click();
     if (t.closest("#bAjustar")) modoAjustar();
   };
-  $("#iCom").oninput = ev => borrador.comentario = ev.target.value;
+  $("#iCom").oninput = ev => { if (borrador) borrador.comentario = ev.target.value; ev.target.classList.remove("falta"); };
 }
 
 /* Foto: se reduce a 1280 px JPEG y se descartan metadatos (EXIF) al pasar por canvas */
@@ -392,12 +393,19 @@ $("#inputFoto").onchange = async ev => {
   try { borrador.foto = await reducirFoto(f, 1280, .78); } catch { borrador.foto = f; }
   pasoEnviar();
 };
+async function cargarImagen(file) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { }
+  const url = URL.createObjectURL(file);           // Safari antiguo: se decodifica con <img>
+  try { const im = new Image(); im.src = url; await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
 async function reducirFoto(file, max, q) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const bmp = await cargarImagen(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
-  return new Promise(ok => cv.toBlob(ok, "image/jpeg", q));
+  const b = await new Promise(ok => cv.toBlob(ok, "image/jpeg", q));
+  if (!b) throw new Error("No se pudo reducir la foto");
+  return b;
 }
 
 /* Ajustar ubicación: pin que se arrastra, o se toca el mapa para moverlo */
@@ -422,14 +430,30 @@ function salirAjuste() {
 $("#btnUsarPunto").onclick = () => { const ll = pinAjuste.getLatLng(), fn = alUsarPunto; salirAjuste(); fn(ll); };
 $("#btnCancelarPunto").onclick = () => { salirAjuste(); if (borrador) { abrirHoja(); pasoEnviar(); } revisarCercanos(); };
 
+let enviando = false;
 async function enviar(tipo) {
+  if (!borrador || enviando) return;
+  const iCom = $("#iCom"); if (iCom) borrador.comentario = iCom.value;     // lo escrito siempre cuenta
   if (catPorId[borrador.categoria]?.otro && !borrador.comentario.trim()) {
-    const i = $("#iCom"); i.focus(); i.placeholder = "Escribe qué es para poder enviarlo"; i.classList.add("falta"); return;
+    iCom.focus(); iCom.placeholder = "Escribe qué es para poder enviarlo"; iCom.classList.add("falta"); return;
   }
-  borrador.tipo = tipo;
-  if (tipo !== "problema") borrador.gravedad = null;
-  const r = borrador; borrador = null;
-  await db.guardar(r); cerrarHoja(); await recargar();
+  enviando = true;
+  const r = { ...borrador, afecta: [...borrador.afecta], tipo };
+  if (tipo !== "problema") r.gravedad = null;
+  try {
+    try { await db.guardar(r); }
+    catch {                                         // Safari a veces no guarda el archivo tal cual: se copia
+      if (!r.foto) throw new Error("sin foto");
+      r.foto = new Blob([await r.foto.arrayBuffer()], { type: r.foto.type || "image/jpeg" });
+      await db.guardar(r);
+    }
+  } catch (e) {
+    enviando = false;
+    toast("No se pudo guardar el reporte en este teléfono. Intenta de nuevo o quita la foto.", null, null, 8000);
+    return;
+  }
+  enviando = false; borrador = null;
+  cerrarHoja(); await recargar();
   toast(navigator.onLine && API ? `¡Enviado! Al aprobarse suma +${PUNTOS.aprobado} puntos` : "Guardado. Gracias por tu aporte", "Deshacer",
     async () => { await db.borrar(r.id); await recargar(); toast("Reporte borrado"); }, 6000);
   sincronizar();
