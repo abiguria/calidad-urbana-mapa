@@ -194,7 +194,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   text-align:center;transition:opacity .5s ease}
 .bienvenida.sale{opacity:0;pointer-events:none}
 .bv-centro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.bv-logo{width:min(78vw,380px);height:auto;margin-bottom:28px;animation:aparece .8s ease-out both}
+.bv-logo{width:min(78vw,380px);height:auto;margin-bottom:28px;animation:fundido 1.8s ease-in-out .2s both}
+@keyframes fundido{from{opacity:0}to{opacity:1}}
+.bv-logo-caja .tm{animation:fundido 1.8s ease-in-out .2s both}
+.bv-slogan,.bv-sub,.bv-lema{animation:fundido 1.2s ease-out 1.2s both}
 @keyframes aparece{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 .bv-slogan{margin:0 0 10px;white-space:nowrap;font-size:min(30px,calc((100vw - 64px) / 16.6));font-weight:700;line-height:1.2}
 .bv-sub{margin:0;max-width:380px;color:var(--marca-sub);font-size:15px;line-height:1.5}
@@ -204,7 +207,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-acepto input{width:20px;height:20px;margin:0 8px 0 0;vertical-align:-4px;accent-color:var(--marca-naranja)}
 .bv-acepto a{color:inherit;font-weight:700;text-decoration:underline}
 .bv-entrar:disabled{opacity:.4;cursor:not-allowed}
-@media (prefers-reduced-motion:reduce){.bv-logo{animation:none}}
+@media (prefers-reduced-motion:reduce){.bv-logo,.bv-logo-caja .tm,.bv-slogan,.bv-sub,.bv-lema{animation:none}}
 .pin-ajuste{width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e03131;border:3px solid #fff;
   box-shadow:0 3px 10px #0006;margin-top:2px;cursor:grab}
 .pin-ajuste::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:#fff}
@@ -252,12 +255,14 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 
 /* Fondo de la bienvenida: fotos de la ciudad en blanco y negro, tenues, que se van cruzando */
 .bv-fondo{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.bv-fondo i{position:absolute;inset:-4%;background:center/cover no-repeat;opacity:0;transition:opacity 1.8s ease;filter:grayscale(1)}
+.bv-fondo i{position:absolute;inset:-4%;background:center/cover no-repeat;opacity:0;transition:opacity 1.8s ease;filter:grayscale(1) contrast(1.1)}
 .bv-fondo i.on{opacity:1;animation:acerca 9s ease-out forwards}
 @keyframes acerca{from{transform:scale(1)}to{transform:scale(1.07)}}
 .bv-fondo::after{content:"";position:absolute;inset:0;
   background:linear-gradient(180deg,var(--bv-velo-a) 0%,var(--bv-velo-b) 45%,var(--bv-velo-a) 100%)}
-.bienvenida{--bv-velo-a:#F4EFE6f2;--bv-velo-b:#F4EFE6d1}
-.oscuro .bienvenida{--bv-velo-a:#0B1F3Bf2;--bv-velo-b:#0B1F3Bc4}
+/* La bienvenida siempre va en azul carbón de marca, como la arte para compartir, en modo claro y oscuro */
+.bienvenida,.oscuro .bienvenida{--marca-fondo:#0B1F3B;--marca-texto:#F4EFE6;--marca-sub:#C9D3E0;--bv-velo-a:#0B1F3Bd9;--bv-velo-b:#0B1F3B8c}
+.bienvenida .logo-claro{display:none!important}
+.bienvenida .logo-oscuro{display:block!important}
 .bienvenida>*:not(.bv-fondo){position:relative;z-index:1}
 @media (prefers-reduced-motion:reduce){.bv-fondo i.on{animation:none}}
