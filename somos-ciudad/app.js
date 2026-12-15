@@ -37,19 +37,39 @@ const db = {
     return this._p ||= new Promise((ok, mal) => {
       const r = indexedDB.open("somos-ciudad", 1);
       r.onupgradeneeded = () => r.result.createObjectStore("reportes", { keyPath: "id" });
-      r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
+      r.onsuccess = () => {
+        const d = r.result;                       // iOS cierra la conexión al ir a la cámara: se reabre
+        d.onclose = () => { this._p = null; }; d.onversionchange = () => { d.close(); this._p = null; };
+        ok(d);
+      };
+      r.onerror = () => { this._p = null; mal(r.error); };
     });
   },
-  async tx(modo, fn) {
-    const d = await this.abrir();
-    return new Promise((ok, mal) => {
-      const t = d.transaction("reportes", modo); const s = t.objectStore("reportes");
-      const res = fn(s); t.oncomplete = () => ok(res && res.result);
-      t.onerror = () => mal(t.error); t.onabort = () => mal(t.error || new Error("Transacción cancelada"));
-    });
+  async tx(modo, fn, intento = 0) {
+    try {
+      const d = await this.abrir();
+      return await new Promise((ok, mal) => {
+        const t = d.transaction("reportes", modo); const s = t.objectStore("reportes");
+        const res = fn(s); t.oncomplete = () => ok(res && res.result);
+        t.onerror = () => mal(t.error); t.onabort = () => mal(t.error || new Error("Transacción cancelada"));
+      });
+    } catch (e) {
+      if (intento) throw e;
+      try { (await this._p)?.close(); } catch { }
+      this._p = null; return this.tx(modo, fn, 1);
+    }
   },
-  todos() { return this.tx("readonly", s => s.getAll()); },
-  guardar(r) { return this.tx("readwrite", s => s.put(r)); },
+  /* La foto se guarda como bytes (ArrayBuffer): Safari en iPhone falla a veces al guardar Blobs */
+  async aGuardar(r) {
+    if (!(r.foto instanceof Blob)) return r;
+    return { ...r, foto: null, fotoBytes: await r.foto.arrayBuffer(), fotoTipo: r.foto.type || "image/jpeg" };
+  },
+  deGuardado(r) {
+    if (!r || !r.fotoBytes) return r;
+    const { fotoBytes, fotoTipo, ...x } = r; x.foto = new Blob([fotoBytes], { type: fotoTipo }); return x;
+  },
+  async todos() { return ((await this.tx("readonly", s => s.getAll())) || []).map(r => this.deGuardado(r)); },
+  async guardar(r) { const g = await this.aGuardar(r); return this.tx("readwrite", s => s.put(g)); },
   borrar(id) { return this.tx("readwrite", s => s.delete(id)); },
   vaciar() { return this.tx("readwrite", s => s.clear()); }
 };
@@ -361,7 +381,10 @@ function pasoEnviar() {
       `<button class="btn-enviar" data-tipo="${t.id}" style="--c:${t.color}"><span class="marca-tipo">${t.marca}</span>${esc(t.txt)}<small>Enviar</small></button>`).join("")}</div>
     <div class="opcional">
       <h3>Opcional, antes de enviar</h3>
-      <button class="btn-foto" id="bFoto">${borrador.foto ? `<img src="${URL.createObjectURL(borrador.foto)}" alt="">Cambiar foto` : "📷 Agregar foto"}</button>
+      ${borrador.foto ? `<div class="foto-elegida"><img src="${URL.createObjectURL(borrador.foto)}" alt="Foto elegida">
+        <div class="foto-acciones"><button class="pill" id="bFoto">📷 Otra foto</button><button class="pill" id="bGaleria">Galería</button>
+        <button class="pill quitar" id="bQuitarFoto">✕ Quitar foto</button></div></div>`
+      : `<div class="fila-foto"><button class="btn-foto" id="bFoto">📷 Tomar foto</button><button class="btn-foto" id="bGaleria">Galería</button></div>`}
       <p class="nota-foto">Enfoca el elemento urbano. Evita caras, placas y datos de otras personas; si aparecen, la foto no se publica.</p>
       <h3>Si es problema, ¿qué tan grave?</h3>
       <div class="fila" id="fGrav">${C.gravedad.map(g =>
@@ -382,13 +405,15 @@ function pasoEnviar() {
     const a = t.closest("[data-a]");
     if (a) { const id = a.dataset.a, i = borrador.afecta.indexOf(id); i < 0 ? borrador.afecta.push(id) : borrador.afecta.splice(i, 1); a.classList.toggle("on"); }
     if (t.closest("#bFoto")) $("#inputFoto").click();
+    if (t.closest("#bGaleria")) $("#inputGaleria").click();
+    if (t.closest("#bQuitarFoto")) { borrador.foto = null; pasoEnviar(); }
     if (t.closest("#bAjustar")) modoAjustar();
   };
   $("#iCom").oninput = ev => { if (borrador) borrador.comentario = ev.target.value; ev.target.classList.remove("falta"); };
 }
 
 /* Foto: se reduce a 1280 px JPEG y se descartan metadatos (EXIF) al pasar por canvas */
-$("#inputFoto").onchange = async ev => {
+$("#inputFoto").onchange = $("#inputGaleria").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f || !borrador) return;
   try { borrador.foto = await reducirFoto(f, 1280, .78); } catch { borrador.foto = f; }
   pasoEnviar();
@@ -440,16 +465,20 @@ async function enviar(tipo) {
   enviando = true;
   const r = { ...borrador, afecta: [...borrador.afecta], tipo };
   if (tipo !== "problema") r.gravedad = null;
-  try {
-    try { await db.guardar(r); }
-    catch {                                         // Safari a veces no guarda el archivo tal cual: se copia
-      if (!r.foto) throw new Error("sin foto");
-      r.foto = new Blob([await r.foto.arrayBuffer()], { type: r.foto.type || "image/jpeg" });
-      await db.guardar(r);
+  let guardado = true;
+  try { await db.guardar(r); }
+  catch { guardado = false; }
+  if (!guardado) {                                  // sin almacenamiento local: se manda directo
+    const res = await publicar(r).catch(() => null);
+    if (!res || !res.ok) {
+      enviando = false;
+      const motivo = res ? ((await res.json().catch(() => ({}))).error || `Error ${res.status}`) : "sin conexión";
+      toast(`No se pudo enviar el reporte (${motivo}). Intenta de nuevo.`, null, null, 8000);
+      return;
     }
-  } catch (e) {
-    enviando = false;
-    toast("No se pudo guardar el reporte en este teléfono. Intenta de nuevo o quita la foto.", null, null, 8000);
+    enviando = false; borrador = null; cerrarHoja();
+    toast(`¡Enviado! Al aprobarse suma +${PUNTOS.aprobado} puntos`, null, null, 6000);
+    traerRemotos().then(recargar); traerImpacto();
     return;
   }
   enviando = false; borrador = null;
@@ -532,16 +561,19 @@ function revisarCercanos() {
 
 /* ---------- Sincronización con el servidor ---------- */
 let sincronizando = false;
+function publicar(r) {
+  const fd = new FormData();
+  const { foto, misVotos: _v, ...datos } = r;
+  fd.append("reporte", JSON.stringify(datos));
+  if (foto) fd.append("foto", foto, r.id + ".jpg");
+  return fetch(`${API}/reportes`, { method: "POST", body: fd });
+}
 async function sincronizar() {
   if (!API || !navigator.onLine || sincronizando) return;
   sincronizando = true;
   try {
     for (const r of (await db.todos()).filter(x => x.sync === "pendiente")) {
-      const fd = new FormData();
-      const { foto, misVotos: _v, ...datos } = r;
-      fd.append("reporte", JSON.stringify(datos));
-      if (foto) fd.append("foto", foto, r.id + ".jpg");
-      const res = await fetch(`${API}/reportes`, { method: "POST", body: fd });
+      const res = await publicar(r);
       const motivo = res.ok ? "" : ((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
       if (res.status >= 500 || res.status === 429) {         // se reintenta después
         toast(res.status === 429 ? motivo : "El servidor no respondió. Tu reporte quedó guardado y se reenviará solo.", null, null, 6000);

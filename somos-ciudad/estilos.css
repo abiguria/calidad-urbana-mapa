@@ -127,6 +127,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .pill.g1.on{border-color:#2f9e44}.pill.g2.on{border-color:#f59f00}.pill.g3.on{border-color:#e03131}
 .btn-foto{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border-radius:14px;border:2px dashed var(--linea);font-weight:700}
 .btn-foto img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.fila-foto{display:flex;gap:10px}.fila-foto .btn-foto{justify-content:center}
+.foto-elegida{display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;border:2px dashed var(--linea)}
+.foto-elegida img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
+.foto-acciones{display:flex;flex-wrap:wrap;gap:6px}.foto-acciones .pill{margin:0}
+.foto-acciones .quitar{color:#E5484D;border-color:#E5484D}
 .comentario{width:100%;padding:12px;border-radius:12px;border:1px solid var(--linea);font:inherit;font-size:16px;background:var(--fondo);color:var(--tinta)}
 
 .enviar{display:grid;gap:10px;margin-top:16px}
