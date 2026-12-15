@@ -472,7 +472,10 @@ async function traerImpacto() {
     const j = await res.json();
     const antes = rangoDe(impactoDatos?.puntos || 0), ahora = rangoDe(j.puntos);
     impactoDatos = j; localStorage.setItem("sc_impacto", JSON.stringify(j)); pintarRango();
-    if (ahora > antes && localStorage.getItem("sc_aviso")) toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}!`, "Ver", abrirImpacto, 6000);
+    const resAntes = (JSON.parse(localStorage.getItem("sc_impacto_prev") || "null") || {}).resueltos;
+    localStorage.setItem("sc_impacto_prev", JSON.stringify({ resueltos: j.resueltos }));
+    if (ahora > antes && localStorage.getItem("sc_aviso")) toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}!`, "Compartir", () => compartirLogro("subida"), 8000);
+    else if (resAntes != null && j.resueltos > resAntes) toast("🎉 Se resolvió un problema que reportaste", "Compartir", () => compartirLogro("resuelto"), 8000);
   } catch { /* sin señal */ }
 }
 function abrirImpacto() {
@@ -501,12 +504,114 @@ function abrirImpacto() {
       <li><b>+${PUNTOS.resuelto}</b> cuando un problema que reportaste se resuelve</li>
     </ul>
     <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo y queda en este teléfono; no pedimos nombre ni correo. Hay un límite de validaciones por día.</p>
+    <button class="btn-primario btn-compartir" id="iCompartir">Compartir mi logro</button>
     <div class="rangos">${RANGOS.map((x, k) => `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small></div>`).join("")}</div>
     ${API ? "" : `<p class="nota">Esta copia no está conectada al servidor: abre somosciudad.app para sumar puntos.</p>`}`;
   $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#iCerrar").onclick = cerrarHoja;
+  m.querySelector("#iCompartir").onclick = () => compartirLogro();
   traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
 }
+/* ---------- Tarjeta para compartir el logro (se dibuja en el teléfono; sin mapa ni ubicación) ---------- */
+const cargarImg = src => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = src; });
+async function dibujarTarjeta(formato, motivo) {
+  const j = impactoDatos || { puntos: 0, aprobados: 0, resueltos: 0, validaciones: 0 };
+  const r = RANGOS[rangoDe(j.puntos)];
+  const W = 1080, H = formato === "historia" ? 1920 : 1350;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  await Promise.all(["700", "500", "400"].map(p => document.fonts.load(`${p} 40px Outfit`).catch(() => {})));
+  // Fondo: carbón + foto de la ciudad en blanco y negro + velo, como la arte para compartir
+  g.fillStyle = "#0B1F3B"; g.fillRect(0, 0, W, H);
+  try {
+    const foto = await cargarImg(`fondos/ciudad-${1 + Math.floor(Math.random() * 7)}.jpg`);
+    const k = Math.max(W / foto.width, H / foto.height), fw = foto.width * k, fh = foto.height * k;
+    g.filter = "grayscale(1)"; g.drawImage(foto, (W - fw) / 2, (H - fh) / 2, fw, fh); g.filter = "none";
+  } catch { }
+  const v = g.createLinearGradient(0, 0, 0, H);
+  v.addColorStop(0, "#0B1F3BF0"); v.addColorStop(.45, "#0B1F3BB8"); v.addColorStop(1, "#0B1F3BF5");
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+  const M = 90, centro = W / 2, hist = formato === "historia", k = hist ? 1 : 0.8;   // la publicación es más baja: todo un poco más compacto
+  const F = (peso, px) => `${peso} ${Math.round(px * k)}px Outfit, system-ui, sans-serif`;
+  let y = hist ? 210 : 80;
+  // Logo
+  try { const logo = await cargarImg("marca/logo-oscuro.png"); const lw = 560 * k, lh = lw * logo.height / logo.width; g.drawImage(logo, centro - lw / 2, y, lw, lh); y += lh; } catch { }
+  y += hist ? 170 : 60;
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  // Insignia del rango
+  const rad = 130 * k;
+  g.beginPath(); g.arc(centro, y + rad, rad, 0, Math.PI * 2); g.fillStyle = "#FF7A00"; g.fill();
+  g.font = F(400, 140); g.fillStyle = "#fff"; g.fillText(r.ic, centro, y + rad + 50 * k);
+  y += rad * 2 + 80 * k;
+  g.font = F(500, 44); g.fillStyle = "#C9D3E0"; g.fillText("Soy", centro, y);
+  y += 104 * k; g.font = F(700, 104); g.fillStyle = "#FF7A00"; g.fillText(r.rango, centro, y);
+  y += 60 * k; g.font = F(500, 40); g.fillStyle = "#C9D3E0"; g.fillText("en SOMOS CIUDAD™", centro, y);
+  // Frase del logro
+  y += hist ? 150 : 90;
+  const frase = motivo === "resuelto" ? "Se resolvió un problema que reporté en mi ciudad"
+    : j.aprobados > 0 ? `Ayudé a mapear ${j.aprobados} ${j.aprobados === 1 ? "problema" : "problemas"} en mi ciudad`
+    : "Me uní a mapear mi ciudad";
+  g.font = F(700, 62); g.fillStyle = "#F4EFE6";
+  for (const linea of partir(g, frase, W - M * 2)) { g.fillText(linea, centro, y); y += 76 * k; }
+  // Cifras
+  y += 30 * k;
+  const cifras = [[j.aprobados, "reportes"], [j.resueltos, "resueltos"], [j.validaciones, "validaciones"]];
+  const cw = (W - M * 2) / 3;
+  cifras.forEach(([n, t], i) => {
+    const x = M + cw * i + cw / 2;
+    g.font = F(700, 76); g.fillStyle = "#FFD400"; g.fillText(String(n ?? 0), x, y + 60 * k);
+    g.font = F(500, 32); g.fillStyle = "#C9D3E0"; g.fillText(t, x, y + 108 * k);
+  });
+  y += 108 * k;
+  // Cierre: slogan, lema y dirección (pegado abajo, pero nunca encima de las cifras)
+  const bh = 96 * k, alto = 66 * k + 44 * k + bh + 50 * k;
+  const pie = Math.max(y + (hist ? 120 : 80), H - (hist ? 210 : 70) - alto);
+  g.font = F(700, 50); g.fillStyle = "#F4EFE6"; g.fillText("La Ciudad se Construye entre Todos", centro, pie);
+  g.font = F(700, 38); g.fillStyle = "#FF7A00"; g.fillText("OBSERVA. REPORTA. TRANSFORMA.", centro, pie + 66 * k);
+  const bw = 560 * k, by = pie + 110 * k;
+  g.fillStyle = "#FF7A00"; redondo(g, centro - bw / 2, by, bw, bh, bh / 2); g.fill();
+  g.font = F(700, 48); g.fillStyle = "#fff"; g.fillText("somosciudad.app", centro, by + 64 * k);
+  return new Promise(ok => cv.toBlob(ok, "image/png"));
+}
+function partir(g, texto, ancho) {
+  const out = []; let linea = "";
+  for (const p of texto.split(" ")) { const t = linea ? linea + " " + p : p; if (g.measureText(t).width > ancho && linea) { out.push(linea); linea = p; } else linea = t; }
+  if (linea) out.push(linea); return out;
+}
+function redondo(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+async function compartirLogro(motivo) {
+  let formato = "historia", blob = null, url = null;
+  const m = modal(`<h2>Comparte tu logro</h2>
+    <div class="tarjeta-formatos"><button data-f="historia" class="on">Historia / Estado</button><button data-f="post">Publicación</button></div>
+    <div class="tarjeta-vista" id="tVista"><span>Creando tu tarjeta…</span></div>
+    <p class="nota">La tarjeta muestra tu rango y tus cifras, nunca dónde reportaste.</p>
+    <div class="acciones"><button class="btn-primario" id="tCompartir">Compartir</button>
+    <button class="btn-sec" id="tBajar">Descargar imagen</button><button class="btn-sec" id="tCerrar">Cerrar</button></div>`);
+  const pintar = async () => {
+    m.querySelector("#tVista").innerHTML = "<span>Creando tu tarjeta…</span>";
+    blob = await dibujarTarjeta(formato, motivo); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+    m.querySelector("#tVista").innerHTML = `<img src="${url}" alt="Tarjeta para compartir con tu rango">`;
+  };
+  m.querySelector(".tarjeta-formatos").onclick = ev => {
+    const b = ev.target.closest("[data-f]"); if (!b || b.dataset.f === formato) return;
+    formato = b.dataset.f; m.querySelectorAll("[data-f]").forEach(x => x.classList.toggle("on", x === b)); pintar();
+  };
+  const nombre = () => `somos-ciudad-${formato}.png`;
+  const texto = "Estoy ayudando a mejorar mi ciudad con SOMOS CIUDAD. Únete: https://somosciudad.app";
+  const bajar = () => { const a = document.createElement("a"); a.href = url; a.download = nombre(); document.body.appendChild(a); a.click(); a.remove(); };
+  m.querySelector("#tBajar").onclick = () => blob && bajar();
+  m.querySelector("#tCerrar").onclick = () => { cerrarModal(); if (url) URL.revokeObjectURL(url); };
+  m.querySelector("#tCompartir").onclick = async () => {
+    if (!blob) return;
+    const archivo = new File([blob], nombre(), { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+      try { await navigator.share({ files: [archivo], text: texto }); } catch { /* canceló */ }
+    } else { bajar(); toast("Imagen descargada: súbela a WhatsApp o Instagram"); }
+  };
+  pintar();
+}
+
 $("#btnImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
 pintarRango();
 
