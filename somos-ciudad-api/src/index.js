@@ -15,6 +15,8 @@
 //            POST /api/llave/registrar {participante, ...}  → guarda la clave pública; devuelve sesión de 10 min
 //            POST /api/llave/reto                           → reto para entrar con la llave
 //            POST /api/llave/entrar {...}                   → verifica la firma; devuelve participante y sesión (recupera la cuenta)
+//            POST /api/perfil {participante, usuario, correo}  → perfil desde Reportero (correo privado)
+//            POST /api/perfil/codigo {participante} · POST /api/perfil/verificar {participante, codigo} → verificación del correo (Resend)
 //            POST /api/credencial {participante}             → credencial de rango de 10 min para canjear beneficios
 //            GET  /api/credencial/:codigo                    → el comercio verifica la credencial
 // Moderación (Authorization: Bearer MOD_KEY):
@@ -198,7 +200,9 @@ async function impacto(req, env) {
   const sig = RANGOS[i + 1];
   const cel = await env.DB.prepare("SELECT 1 FROM celulares WHERE participante = ?").bind(p).first().catch(() => null);
   const llave = await env.DB.prepare("SELECT 1 FROM llaves WHERE participante = ?").bind(p).first().catch(() => null);
-  return json({ ok: true, llave: !!llave, celular: !!cel, verificacion: smsActivo(env), puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
+  const pf = await env.DB.prepare("SELECT usuario, correo, correo_verificado FROM perfiles WHERE participante = ?").bind(p).first().catch(() => null);
+  const perfil = pf ? { usuario: pf.usuario, correo: ocultarCorreo(pf.correo), verificado: !!pf.correo_verificado } : null;
+  return json({ ok: true, perfil, perfilRequerido: puntos >= PERFIL_DESDE, correoActivo: !!env.RESEND_API_KEY, llave: !!llave, celular: !!cel, verificacion: smsActivo(env), puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
     desde: RANGOS[i][1], aprobados: mod.aprobado, en_revision: mod.pendiente, no_publicados: mod.rechazado,
     validaciones, resueltos, invitados: invitacionesValidas, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
 }
@@ -498,6 +502,65 @@ async function entrarLlave(req, env) {
   } catch (e) { return error("No se pudo confirmar la llave", 400); }
 }
 
+/* ---------- Perfil desde Reportero: nombre de usuario público y correo privado ---------- */
+const PERFIL_DESDE = 50;   // puntos del rango Reportero
+const USUARIO = /^[A-Za-z0-9_.]{3,20}$/;
+const CORREO = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
+const RESERVADOS = /^(admin|administrador|moderador|moderacion|somosciudad|somos_ciudad|syntropy|soporte|municipalidad|muni|oficial)$/i;
+const GROSERIAS = /(puta|puto|mierda|verga|pendej|cerot|culer|hijueputa|maric|chinga|pija|culo)/i;
+function ocultarCorreo(c) { const [u, d] = String(c).split("@"); return (u.length <= 2 ? u[0] + "*" : u.slice(0, 2) + "***") + "@" + d; }
+async function guardarPerfil(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  const usuario = String(b.usuario || "").trim().replace(/^@/, "");
+  let correo = String(b.correo || "").trim().toLowerCase();
+  if (!correo && b.conservar) correo = (await env.DB.prepare("SELECT correo FROM perfiles WHERE participante = ?").bind(b.participante).first())?.correo || "";
+  if (!USUARIO.test(usuario)) return error("El nombre de usuario lleva de 3 a 20 letras, números, punto o guion bajo");
+  if (RESERVADOS.test(usuario) || GROSERIAS.test(usuario)) return error("Ese nombre de usuario no está disponible");
+  if (!CORREO.test(correo)) return error("Escribe un correo válido");
+  const j = await rangoDe(env, b.participante);
+  if (!j || j.puntos < PERFIL_DESDE) return error("El perfil se abre al llegar a Reportero", 403);
+  const ocupado = await env.DB.prepare("SELECT participante FROM perfiles WHERE usuario = ?").bind(usuario).first();
+  if (ocupado && ocupado.participante !== b.participante) return error("Ese nombre de usuario ya está en uso", 409);
+  const antes = await env.DB.prepare("SELECT correo FROM perfiles WHERE participante = ?").bind(b.participante).first();
+  const ahora = new Date().toISOString();
+  await env.DB.prepare(`INSERT INTO perfiles (participante, usuario, correo, correo_verificado, creado, actualizado) VALUES (?1, ?2, ?3, NULL, ?4, ?4)
+    ON CONFLICT (participante) DO UPDATE SET usuario = excluded.usuario, correo = excluded.correo, actualizado = excluded.actualizado,
+      correo_verificado = CASE WHEN perfiles.correo = excluded.correo THEN perfiles.correo_verificado ELSE NULL END`)
+    .bind(b.participante, usuario, correo, ahora).run();
+  return json({ ok: true, perfil: { usuario, correo: ocultarCorreo(correo), verificado: false }, cambioCorreo: !antes || antes.correo !== correo });
+}
+async function enviarCodigoCorreo(req, env) {
+  if (!env.RESEND_API_KEY) return error("La verificación de correo aún no está activa", 503);
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  const pf = await env.DB.prepare("SELECT usuario, correo FROM perfiles WHERE participante = ?").bind(b.participante).first();
+  if (!pf) return error("Primero completa tu perfil", 404);
+  const previo = await env.DB.prepare("SELECT expira FROM codigos_correo WHERE participante = ?").bind(b.participante).first();
+  if (previo && Date.parse(previo.expira) - Date.now() > 14 * 60000) return error("Espera un minuto antes de pedir otro código", 429);
+  const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  await env.DB.prepare(`INSERT INTO codigos_correo (participante, codigo, intentos, expira) VALUES (?, ?, 0, ?)
+    ON CONFLICT (participante) DO UPDATE SET codigo = excluded.codigo, intentos = 0, expira = excluded.expira`)
+    .bind(b.participante, codigo, new Date(Date.now() + 15 * 60000).toISOString()).run();
+  const r = await fetch("https://api.resend.com/emails", { method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: env.CORREO_REMITENTE || "SOMOS CIUDAD <no-responder@somosciudad.app>", to: [pf.correo],
+      subject: `Tu código de SOMOS CIUDAD: ${codigo}`,
+      text: `Hola @${pf.usuario}:\n\nTu código para verificar tu correo en SOMOS CIUDAD es ${codigo}. Vence en 15 minutos.\n\nSi no lo pediste, ignora este mensaje.\n\nLa Ciudad se Construye entre Todos\nhttps://somosciudad.app` }) });
+  if (!r.ok) return error("No se pudo enviar el correo", 502);
+  return json({ ok: true });
+}
+async function verificarCorreo(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "") || !/^\d{6}$/.test(b.codigo || "")) return error("Código inválido");
+  const c = await env.DB.prepare("SELECT codigo, intentos, expira FROM codigos_correo WHERE participante = ?").bind(b.participante).first();
+  if (!c || Date.parse(c.expira) < Date.now() || c.intentos >= 5) return error("El código venció. Pide otro", 400);
+  if (c.codigo !== b.codigo) { await env.DB.prepare("UPDATE codigos_correo SET intentos = intentos + 1 WHERE participante = ?").bind(b.participante).run(); return error("El código no coincide", 400); }
+  await env.DB.prepare("UPDATE perfiles SET correo_verificado = ? WHERE participante = ?").bind(new Date().toISOString(), b.participante).run();
+  await env.DB.prepare("DELETE FROM codigos_correo WHERE participante = ?").bind(b.participante).run();
+  return json({ ok: true });
+}
+
 /* ---------- Credencial de rango para canjear beneficios con aliados ---------- */
 async function rangoDe(env, p) {
   const res = await impacto(new Request("https://x/api/impacto?participante=" + encodeURIComponent(p)), env);
@@ -516,6 +579,7 @@ async function crearCredencial(req, env) {
   }
   const j = await rangoDe(env, b.participante);
   if (!j) return error("No se pudo calcular el rango", 500);
+  if (j.perfilRequerido && !j.perfil) return error("Completa tu perfil de Reportero", 428);
   const expira = new Date(Date.now() + 10 * 60000).toISOString();
   await env.DB.prepare("DELETE FROM credenciales WHERE expira < ?").bind(new Date().toISOString()).run();
   for (let i = 0; i < 5; i++) {
@@ -557,6 +621,9 @@ export default {
       if (p === "/api/codigo" && req.method === "GET") return miCodigo(req, env);
       if (p === "/api/invitado" && req.method === "POST") return registrarInvitado(req, env);
       if (p === "/api/credencial" && req.method === "POST") return crearCredencial(req, env);
+      if (p === "/api/perfil" && req.method === "POST") return guardarPerfil(req, env);
+      if (p === "/api/perfil/codigo" && req.method === "POST") return enviarCodigoCorreo(req, env);
+      if (p === "/api/perfil/verificar" && req.method === "POST") return verificarCorreo(req, env);
       if (p === "/api/llave/opciones" && req.method === "POST") return opcionesLlave(req, env);
       if (p === "/api/llave/registrar" && req.method === "POST") return registrarLlave(req, env);
       if (p === "/api/llave/reto" && req.method === "POST") return retoEntrar(req, env);

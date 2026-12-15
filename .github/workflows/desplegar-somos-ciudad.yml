@@ -52,3 +52,7 @@ jobs:
           for v in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_VERIFY_SID TEL_SALT; do
             if [ -n "${!v}" ]; then printf '%s' "${!v}" | npx wrangler secret put "$v"; else echo "::notice::Sin $v: la verificación por celular queda apagada"; fi
           done
+      - name: Verificación de correo (opcional, Resend)
+        env: { RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}" }
+        run: |
+          if [ -n "$RESEND_API_KEY" ]; then printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY; else echo "::notice::Sin RESEND_API_KEY: el correo se guarda sin verificar"; fi
