@@ -555,13 +555,15 @@ function fondoBienvenida() {
 // Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
-  bv.hidden = false; chk.checked = false; btn.disabled = true;
+  bv.hidden = false; chk.checked = false;
   fondoBienvenida();
   logoAlAnchoDelSlogan(); (document.fonts?.ready || Promise.resolve()).then(logoAlAnchoDelSlogan);
   addEventListener("resize", logoAlAnchoDelSlogan);
-  chk.onchange = () => { btn.disabled = !chk.checked; };
+  const caja = chk.closest(".bv-acepto");
+  chk.onchange = () => caja.classList.remove("falta");
   btn.onclick = () => {
-    if (!chk.checked) return;
+    // Sin aceptar no avanza: se resalta la casilla para que la marquen
+    if (!chk.checked) { caja.classList.remove("falta"); void caja.offsetWidth; caja.classList.add("falta"); chk.focus(); return; }
     localStorage.setItem("sc_aviso", AVISO_VERSION); localStorage.setItem("sc_aviso_fecha", new Date().toISOString());
     bv.classList.add("sale"); setTimeout(() => { bv.hidden = true; avisoSeguridad(); }, 500);
   };
