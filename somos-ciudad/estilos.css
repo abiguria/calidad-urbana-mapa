@@ -400,3 +400,13 @@ html.oscuro .etiqueta-zona{color:#9DBBFF}
 .cel-campo input{flex:1;border:0;padding:12px;font:600 18px Outfit,system-ui,sans-serif;background:transparent;color:var(--tinta);min-width:0}
 .cel-codigo{font:700 24px ui-monospace,Menlo,monospace;letter-spacing:.3em;text-align:center;padding:12px;border-radius:12px;border:1.5px solid #0B1F3B33;background:var(--papel);color:var(--tinta)}
 .btn-link{background:none;border:0;color:#0A58FF;font-weight:600;padding:6px}
+/* Perfil de Reportero */
+.aviso-perfil{display:grid;gap:4px;text-align:left;width:100%;margin:10px 0;padding:14px;border-radius:14px;border:2px solid #FF7A00;background:#FF7A0014;color:inherit}
+.aviso-perfil small{color:var(--texto2);font-size:13px}
+.perfil-linea{display:flex;gap:6px;align-items:center;width:100%;margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--fondo);color:inherit;font-size:14px;text-align:left}
+.perfil-linea span{margin-left:auto;color:#0A58FF;font-weight:600}
+.alias{color:#FF7A00;font-size:inherit}
+.campo-perfil{display:grid;gap:6px;margin:10px 0;font-size:14px;font-weight:600}
+.campo-perfil>input{font:600 16px Outfit,system-ui,sans-serif;padding:12px;border-radius:12px;border:1.5px solid #0B1F3B33;background:var(--papel);color:var(--tinta)}
+.acepto-perfil{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--texto2);margin:8px 0}
+.acepto-perfil input{width:20px;height:20px;flex:none;accent-color:#FF7A00}

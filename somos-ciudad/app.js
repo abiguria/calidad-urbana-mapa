@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "5";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "6";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -580,7 +580,10 @@ async function traerImpacto() {
     impactoDatos = j; localStorage.setItem("sc_impacto", JSON.stringify(j)); pintarRango();
     const resAntes = (JSON.parse(localStorage.getItem("sc_impacto_prev") || "null") || {}).resueltos;
     localStorage.setItem("sc_impacto_prev", JSON.stringify({ resueltos: j.resueltos }));
-    if (ahora > antes && localStorage.getItem("sc_aviso")) toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}!`, "Compartir", () => compartirLogro("subida"), 8000);
+    if (ahora > antes && localStorage.getItem("sc_aviso")) {
+      if (j.perfilRequerido && !j.perfil) toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}! Completa tu perfil`, "Completar", () => abrirPerfil(), 10000);
+      else toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}!`, "Compartir", () => compartirLogro("subida"), 8000);
+    }
     else if (resAntes != null && j.resueltos > resAntes) toast("🎉 Se resolvió un problema que reportaste", "Compartir", () => compartirLogro("resuelto"), 8000);
   } catch { /* sin señal */ }
 }
@@ -593,8 +596,10 @@ function abrirImpacto() {
     <div class="hoja-cabeza"><span style="width:40px"></span><h2>Tu impacto</h2><button class="btn-cerrar" id="iCerrar">×</button></div>
     <div class="rango-tarjeta">
       <div class="rango-grande">${r.ic}</div>
-      <div><small>Tu rango de vecino</small><b>${r.rango}</b><span>${r.txt}</span></div>
+      <div><small>Tu rango de vecino${j.perfil ? ` · <b class="alias">@${esc(j.perfil.usuario)}</b>` : ""}</small><b>${r.rango}</b><span>${r.txt}</span></div>
     </div>
+    ${j.perfilRequerido && !j.perfil ? `<button class="aviso-perfil" id="iPerfil"><b>✍️ Completa tu perfil de Reportero</b><small>Elige tu nombre de usuario y deja tu correo para canjear beneficios y no perder tus puntos.</small></button>`
+      : j.perfil ? `<button class="perfil-linea" id="iPerfil">@${esc(j.perfil.usuario)} · ${esc(j.perfil.correo)} ${j.perfil.verificado ? "✔" : j.correoActivo ? "· <u>verificar correo</u>" : ""}<span>Editar</span></button>` : ""}
     <div class="rango-barra"><i style="width:${avance}%"></i></div>
     <p class="rango-falta">${sig ? `<b>${j.puntos}</b> puntos · te faltan <b>${sig.puntos - j.puntos}</b> para <b>${sig.ic} ${sig.rango}</b>` : `<b>${j.puntos}</b> puntos · llegaste al rango más alto`}</p>
     <div class="cifras cifras-4">
@@ -627,6 +632,7 @@ function abrirImpacto() {
   m.querySelector("#iCompartir").onclick = () => compartirLogro();
   m.querySelector("#iInvitar").onclick = invitar;
   m.querySelector("#iRespaldo").onclick = respaldo;
+  m.querySelector("#iPerfil")?.addEventListener("click", () => abrirPerfil(abrirImpacto));
   m.querySelector("#iBeneficios").onclick = abrirBeneficios;
   m.querySelector("#iComunidad").onclick = abrirComunidad;
   traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
@@ -664,7 +670,7 @@ async function dibujarTarjeta(formato, motivo) {
   y += rad * 2 + 80 * k;
   g.font = F(500, 44); g.fillStyle = "#C9D3E0"; g.fillText("Soy", centro, y);
   y += 104 * k; g.font = F(700, 104); g.fillStyle = "#FF7A00"; g.fillText(r.rango, centro, y);
-  y += 60 * k; g.font = F(500, 40); g.fillStyle = "#C9D3E0"; g.fillText("en SOMOS CIUDAD™", centro, y);
+  y += 60 * k; g.font = F(500, 40); g.fillStyle = "#C9D3E0"; g.fillText(j.perfil ? `@${j.perfil.usuario} en SOMOS CIUDAD™` : "en SOMOS CIUDAD™", centro, y);
   const apoyo = aliadoDe(r.rango)[0];
   if (apoyo) { y += 46 * k; g.font = F(400, 30); g.fillStyle = "#C9D3E0"; g.fillText(`Insignia con el apoyo de ${apoyo.nombre}`, centro, y); }
   // Frase del logro
@@ -768,6 +774,52 @@ function abrirBeneficios() {
   m.querySelector("#bAtras").onclick = abrirImpacto;
   m.querySelector("#bCredencial").onclick = credencial;
 }
+/* ---------- Perfil desde Reportero: nombre de usuario (público) y correo (privado) ---------- */
+function abrirPerfil(despues) {
+  const pf = impactoDatos?.perfil;
+  const m = modal(`<div class="grande">📣</div><h2>${pf ? "Tu perfil" : "Completa tu perfil de Reportero"}</h2>
+    <p>${pf ? "Puedes cambiar tu nombre de usuario o tu correo." : "Desde Reportero tus aportes llevan tu nombre de usuario y te pedimos un correo para canjear beneficios y avisarte de tus reportes."}</p>
+    <label class="campo-perfil"><span>Nombre de usuario (público)</span>
+      <div class="cel-campo"><span>@</span><input id="pUsuario" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="vecina_z1" value="${esc(pf?.usuario || "")}"></div></label>
+    <label class="campo-perfil"><span>Correo (privado, nunca se publica)</span>
+      <input id="pCorreo" type="email" inputmode="email" autocomplete="email" placeholder="${pf ? esc(pf.correo) : "tu@correo.com"}"></label>
+    ${pf ? `<small class="nota">Deja el correo vacío para conservar el actual.</small>` : ""}
+    <label class="acepto-perfil"><input type="checkbox" id="pAcepto" ${pf ? "checked" : ""}><span>Acepto que SOMOS CIUDAD guarde mi correo para avisarme de mis reportes y beneficios, según el <a href="aviso.html" target="_blank">aviso legal</a>.</span></label>
+    <div class="acciones"><button class="btn-primario" id="pGuardar">Guardar perfil</button><button class="btn-sec" id="pLuego">Ahora no</button></div>`);
+  m.querySelector("#pLuego").onclick = cerrarModal;
+  m.querySelector("#pGuardar").onclick = async ev => {
+    const usuario = m.querySelector("#pUsuario").value.trim().replace(/^@/, "");
+    let correo = m.querySelector("#pCorreo").value.trim();
+    if (!/^[A-Za-z0-9_.]{3,20}$/.test(usuario)) return toast("Usa de 3 a 20 letras, números, punto o guion bajo");
+    if (!correo && !pf) return toast("Escribe tu correo");
+    if (!m.querySelector("#pAcepto").checked) return toast("Marca la casilla para guardar tu correo");
+    ev.target.disabled = true;
+    const j = await apiPost("perfil", { participante, usuario, correo: correo || null, conservar: !correo });
+    ev.target.disabled = false;
+    if (!j.ok) return toast(j.error || "No se pudo guardar");
+    impactoDatos = { ...(impactoDatos || {}), perfil: j.perfil }; localStorage.setItem("sc_impacto", JSON.stringify(impactoDatos));
+    cerrarModal(); toast(`✔ Perfil guardado: @${j.perfil.usuario}`);
+    if (impactoDatos.correoActivo && j.cambioCorreo) return verificarCorreoUI(despues);
+    if (despues) despues();
+  };
+}
+function verificarCorreoUI(despues) {
+  const m = modal(`<div class="grande">✉️</div><h2>Verifica tu correo</h2>
+    <p>Te enviamos un código de 6 dígitos a ${esc(impactoDatos?.perfil?.correo || "tu correo")}.</p>
+    <input id="cCodigo" class="cel-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código">
+    <div class="acciones"><button class="btn-primario" id="cOk">Verificar</button><button class="btn-link" id="cOtro">Reenviar código</button><button class="btn-sec" id="cLuego">Luego</button></div>`);
+  const enviar = async () => { const j = await apiPost("perfil/codigo", { participante }); toast(j.ok ? "Revisa tu correo" : (j.error || "No se pudo enviar")); };
+  enviar();
+  m.querySelector("#cOtro").onclick = enviar;
+  m.querySelector("#cLuego").onclick = () => { cerrarModal(); if (despues) despues(); };
+  m.querySelector("#cOk").onclick = async () => {
+    const j = await apiPost("perfil/verificar", { participante, codigo: m.querySelector("#cCodigo").value.replace(/\D/g, "") });
+    if (!j.ok) return toast(j.error || "El código no coincide");
+    if (impactoDatos?.perfil) { impactoDatos.perfil.verificado = true; localStorage.setItem("sc_impacto", JSON.stringify(impactoDatos)); }
+    cerrarModal(); toast("✔ Correo verificado"); if (despues) despues();
+  };
+}
+
 /* ---------- Llave de acceso (passkey): Face ID o huella del propio teléfono ----------
    La biometría nunca sale del teléfono; el servidor solo guarda la clave pública. La llave se sincroniza con
    iCloud / Google, así que en un teléfono nuevo se recupera la cuenta con la misma cara o huella. */
@@ -927,6 +979,7 @@ function respaldo() {
 }
 async function credencial() {
   if (!API || !navigator.onLine) return toast("La credencial necesita conexión");
+  if (impactoDatos?.perfilRequerido && !impactoDatos.perfil) return abrirPerfil(credencial);
   const sesion = await confirmarConLlave("Para mostrar tu credencial de beneficios confirmamos que eres el dueño de estos puntos.");
   if (!sesion) return;
   if (impactoDatos?.verificacion && !impactoDatos.celular) return verificarCelular(credencial,
@@ -934,6 +987,7 @@ async function credencial() {
   let j;
   try { j = await (await fetch(`${API}/credencial`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, sesion }) })).json(); }
   catch { return toast("Sin conexión: intenta de nuevo"); }
+  if (!j.ok && /perfil/i.test(j.error || "")) return abrirPerfil(credencial);
   if (!j.ok && /celular/i.test(j.error || "")) { if (impactoDatos) impactoDatos.verificacion = true; return verificarCelular(credencial, "Para canjear beneficios con aliados verificamos tu celular una sola vez."); }
   if (!j.ok) return toast("No se pudo crear la credencial");
   const r = RANGOS.find(x => x.rango === j.rango) || RANGOS[0];
