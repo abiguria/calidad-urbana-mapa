@@ -269,3 +269,27 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 .bienvenida .logo-oscuro{display:block!important}
 .bienvenida>*:not(.bv-fondo){position:relative;z-index:1}
 @media (prefers-reduced-motion:reduce){.bv-fondo i.on{animation:fundido 2.5s ease-in-out forwards}}
+
+/* Tu impacto: rango de vecino */
+.btn-rango{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 8px;border-radius:99px;background:var(--marca-naranja);color:#fff;font-weight:700;font-size:13px;font-family:var(--marca-fuente)}
+.btn-rango .rango-ic{font-size:17px;line-height:1}
+@media (max-width:420px){.btn-rango .rango-txt{display:none}.btn-rango{padding:0 9px}}
+.rango-tarjeta{display:flex;gap:14px;align-items:center;background:#0B1F3B;color:#F4EFE6;border-radius:16px;padding:16px;margin:6px 0 12px}
+.rango-grande{font-size:44px;line-height:1}
+.rango-tarjeta small{display:block;opacity:.75;font-size:12px}
+.rango-tarjeta b{display:block;font-size:24px;color:#FF7A00;font-family:var(--marca-fuente)}
+.rango-tarjeta span{font-size:13px;opacity:.9}
+.rango-barra{height:10px;border-radius:99px;background:var(--linea);overflow:hidden}
+.rango-barra i{display:block;height:100%;background:linear-gradient(90deg,#FF7A00,#FFD400);border-radius:99px;transition:width .6s}
+.rango-falta{font-size:14px;margin:8px 0 12px}
+.cifras-4{grid-template-columns:repeat(2,1fr)}
+h3.sub{font-size:15px;margin:16px 0 6px}
+.reglas{margin:0 0 8px;padding-left:18px;font-size:14px;line-height:1.5}
+.reglas b{color:var(--marca-naranja)}
+.rangos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+.rangos div{background:var(--fondo);border-radius:12px;padding:8px 4px;text-align:center;font-size:12px;opacity:.55}
+.rangos div span{display:block;font-size:22px}
+.rangos div b{display:block;font-size:12px}
+.rangos div small{color:var(--gris)}
+.rangos div.hecho{opacity:.85}
+.rangos div.on{opacity:1;outline:2px solid var(--marca-naranja)}
