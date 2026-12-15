@@ -92,6 +92,39 @@ function pintarAliados() {
   capaAliados.addTo(mapa);
 }
 mapa.on("zoomend", () => pintarAliados());
+/* Límites: municipios del departamento de Guatemala (y zonas de la ciudad cuando existan en limites/).
+   Línea fina debajo de los reportes; nombres solo con zoom de ciudad para no ensuciar el mapa. */
+mapa.createPane("limites"); mapa.getPane("limites").style.zIndex = 350; mapa.getPane("limites").style.pointerEvents = "none";
+const capaLimites = L.layerGroup();
+let verLimites = localStorage.getItem("sc_ver_limites") !== "no", limitesCargados = false;
+const ARCHIVOS_LIMITES = [["limites/municipios-guatemala.geojson", "municipio"], ["limites/zonas-guatemala.geojson", "zona"]];
+async function cargarLimites() {
+  limitesCargados = true;
+  for (const [url, clase] of ARCHIVOS_LIMITES) {
+    try {
+      const r = await fetch(url); if (!r.ok) continue;
+      const gj = await r.json();
+      L.geoJSON(gj, { pane: "limites", interactive: false, attribution: clase === "zona" ? "Zonas © OpenStreetMap (ODbL)" : "Límites: geoBoundaries (CC BY 3.0 IGO)",
+        style: f => ({ className: `limite limite-${clase}${f.properties.tipo === "lago" ? " limite-lago" : ""}`, weight: clase === "zona" ? 1.2 : 1.8, fill: false }),
+        onEachFeature: (f, capa) => { if (f.properties.tipo === "lago") return;
+          L.tooltip({ permanent: true, direction: "center", className: `etiqueta-limite etiqueta-${clase}`, pane: "limites" })
+            .setLatLng(f.properties.centro ? [f.properties.centro[1], f.properties.centro[0]] : capa.getBounds().getCenter())
+            .setContent(esc(f.properties.nombre)).addTo(capaLimites); }
+      }).addTo(capaLimites);
+    } catch { /* sin conexión: se intenta la próxima vez */ limitesCargados = false; }
+  }
+  pintarLimites();
+}
+function pintarLimites() {
+  if (!verLimites) { capaLimites.remove(); return; }
+  if (!limitesCargados) { cargarLimites(); return; }
+  capaLimites.addTo(mapa);
+  const z = mapa.getZoom(), el = mapa.getContainer();
+  el.classList.toggle("ver-etq-municipio", z >= 10 && z <= 13);
+  el.classList.toggle("ver-etq-zona", z >= 13 && z <= 16);
+}
+mapa.on("zoomend", pintarLimites);
+pintarLimites();
 document.addEventListener("sc-beneficios", () => { mapa.closePopup(); abrirBeneficios(); });
 let reportes = [];
 const ejesVisibles = new Set(C.ejes.map(e => e.id));
@@ -805,6 +838,7 @@ $("#btnMenu").onclick = () => {
       <button id="mComunidad">🏆 Retos del mes y municipalidades</button>
       <button id="mBeneficios">🎁 Beneficios por rango</button>
       <label class="interruptor"><input type="checkbox" id="mVerAliados" ${verAliados ? "checked" : ""}> Mostrar comercios aliados en el mapa</label>
+      <label class="interruptor"><input type="checkbox" id="mVerLimites" ${verLimites ? "checked" : ""}> Mostrar municipios y zonas</label>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
       <a href="aviso.html">Aviso legal y términos de uso</a>
       <details class="mas-opciones"><summary>Más opciones: descargar datos, ejemplos, borrar</summary>
@@ -831,6 +865,7 @@ $("#btnMenu").onclick = () => {
   m.querySelector("#mImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
   m.querySelector("#mComunidad").onclick = () => { cerrarHoja(); abrirComunidad(); };
   m.querySelector("#mBeneficios").onclick = () => { cerrarHoja(); abrirBeneficios(); };
+  m.querySelector("#mVerLimites").onchange = ev => { verLimites = ev.target.checked; localStorage.setItem("sc_ver_limites", verLimites ? "si" : "no"); pintarLimites(); };
   m.querySelector("#mVerAliados").onchange = ev => { verAliados = ev.target.checked; localStorage.setItem("sc_ver_aliados", verAliados ? "si" : "no"); pintarAliados(); };
   m.querySelector("#mDemo").onclick = async () => { await cargarDemo(); cerrarHoja(); };
   m.querySelector("#mBorrar").onclick = () => {
