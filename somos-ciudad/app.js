@@ -518,8 +518,13 @@ async function sincronizar() {
       fd.append("reporte", JSON.stringify(datos));
       if (foto) fd.append("foto", foto, r.id + ".jpg");
       const res = await fetch(`${API}/reportes`, { method: "POST", body: fd });
-      if (res.status >= 500 || res.status === 429) break;   // se reintenta después
+      const motivo = res.ok ? "" : ((await res.json().catch(() => ({}))).error || `Error ${res.status}`);
+      if (res.status >= 500 || res.status === 429) {         // se reintenta después
+        toast(res.status === 429 ? motivo : "El servidor no respondió. Tu reporte quedó guardado y se reenviará solo.", null, null, 6000);
+        break;
+      }
       r.sync = res.ok ? "enviado" : "rechazado";            // 4xx: datos inválidos, no se reintenta
+      if (!res.ok) { r.error = motivo; toast(`No se pudo publicar tu reporte: ${motivo}`, null, null, 8000); }
       await db.guardar(r);
     }
     while (colaVotos.length) {
