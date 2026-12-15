@@ -293,3 +293,11 @@ h3.sub{font-size:15px;margin:16px 0 6px}
 .rangos div small{color:var(--gris)}
 .rangos div.hecho{opacity:.85}
 .rangos div.on{opacity:1;outline:2px solid var(--marca-naranja)}
+
+/* Tarjeta para compartir */
+.btn-compartir{width:100%;margin:6px 0 4px;font-size:16px}
+.tarjeta-formatos{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}
+.tarjeta-formatos button{padding:10px;border-radius:12px;background:var(--fondo);font-weight:700;font-size:14px}
+.tarjeta-formatos button.on{background:var(--marca-naranja);color:#fff}
+.tarjeta-vista{display:grid;place-items:center;min-height:240px;max-height:52vh;background:#0B1F3B;border-radius:14px;overflow:hidden;color:#C9D3E0;font-size:14px}
+.tarjeta-vista img{display:block;max-width:100%;max-height:52vh;object-fit:contain}
