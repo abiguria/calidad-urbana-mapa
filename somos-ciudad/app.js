@@ -103,11 +103,36 @@ function marcador(r) {
   return L.marker([r.lat, r.lon], { icon: L.divIcon({ html, className: "", iconSize: [34, 34], iconAnchor: [17, 17] }) })
     .on("click", () => abrirDetalle(r.id));
 }
+/* Puntos calientes: donde se juntan varios reportes, un solo ícono con pulso naranja que crece con la cantidad.
+   Agrupa por celdas de pantalla; con zoom de calle (≥17) siempre se ven los reportes uno por uno. */
+const CELDA_GRUPO = 56, ZOOM_SIN_GRUPOS = 17;
+function puntoCaliente(lista) {
+  const n = lista.length, lat = lista.reduce((a, r) => a + r.lat, 0) / n, lon = lista.reduce((a, r) => a + r.lon, 0) / n;
+  const tam = Math.round(Math.min(64, 34 + Math.log2(n) * 7));
+  const prob = lista.filter(r => r.tipo === "problema" && r.estado !== "resuelto").length;
+  const vel = Math.max(1.1, 2.6 - Math.log2(n) * 0.25).toFixed(2);   // más reportes, pulso más rápido
+  const html = `<div class="caliente" style="--tam:${tam}px;--vel:${vel}s" aria-label="${n} reportes"><i></i><i></i><b>${n}</b></div>`;
+  return L.marker([lat, lon], { icon: L.divIcon({ html, className: "", iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }),
+    title: `${n} reportes${prob ? ` · ${prob} problemas activos` : ""}`, zIndexOffset: 200 })
+    .on("click", () => {
+      const b = L.latLngBounds(lista.map(r => [r.lat, r.lon]));
+      if (b.getNorthEast().equals(b.getSouthWest()) || mapa.getZoom() >= ZOOM_SIN_GRUPOS - 1) mapa.setView(b.getCenter(), ZOOM_SIN_GRUPOS);
+      else mapa.fitBounds(b, { padding: [60, 60], maxZoom: ZOOM_SIN_GRUPOS });
+    });
+}
 function pintar() {
   capa.clearLayers();
-  reportes.filter(r => ejesVisibles.has(r.eje)).forEach(r => capa.addLayer(marcador(r)));
+  const vis = reportes.filter(r => ejesVisibles.has(r.eje));
+  if (mapa.getZoom() >= ZOOM_SIN_GRUPOS) vis.forEach(r => capa.addLayer(marcador(r)));
+  else {
+    const celdas = new Map();
+    vis.forEach(r => { const pt = mapa.project([r.lat, r.lon]); const k = `${Math.floor(pt.x / CELDA_GRUPO)}:${Math.floor(pt.y / CELDA_GRUPO)}`;
+      (celdas.get(k) || celdas.set(k, []).get(k)).push(r); });
+    celdas.forEach(l => capa.addLayer(l.length > 1 ? puntoCaliente(l) : marcador(l[0])));
+  }
   revisarCercanos();
 }
+mapa.on("zoomend", pintar);
 /* Reportes de otras personas (aprobados) + votos propios */
 let remotos = JSON.parse(localStorage.getItem("sc_remotos") || "[]");
 const misVotos = JSON.parse(localStorage.getItem("sc_votos") || "{}");          // id → voto
