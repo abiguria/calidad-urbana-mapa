@@ -206,7 +206,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .bv-acepto{display:block;max-width:360px;margin:0 auto 16px;font-size:14px;line-height:1.5;color:var(--marca-texto);text-align:center;text-wrap:balance;cursor:pointer}
 .bv-acepto input{width:20px;height:20px;margin:0 8px 0 0;vertical-align:-4px;accent-color:var(--marca-naranja)}
 .bv-acepto a{color:inherit;font-weight:700;text-decoration:underline}
-.bv-entrar:disabled{opacity:.4;cursor:not-allowed}
+.bv-entrar{box-shadow:0 6px 18px #FF7A0055}
+.bv-acepto.falta{color:#FFD400;animation:sacude .45s ease-in-out}
+.bv-acepto.falta input{outline:3px solid #FFD400;outline-offset:2px}
+@keyframes sacude{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 @media (prefers-reduced-motion:reduce){.bv-logo,.bv-logo-caja .tm,.bv-slogan,.bv-sub,.bv-lema{animation:none}}
 .pin-ajuste{width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e03131;border:3px solid #fff;
   box-shadow:0 3px 10px #0006;margin-top:2px;cursor:grab}
