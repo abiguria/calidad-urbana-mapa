@@ -23,6 +23,12 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 /* ---------- Participante anónimo ---------- */
 let participante = localStorage.getItem("sc_participante");
 if (!participante) { participante = uid(); localStorage.setItem("sc_participante", participante); }
+/* Huella pública del participante: el servidor no publica el identificador (es el código de respaldo). */
+let miHuella = null;
+const huellaLista = (async () => { try {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(participante)));
+  miHuella = [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, "0")).join("");
+} catch { } })();
 
 /* ---------- Base local (IndexedDB) ---------- */
 const db = {
@@ -188,7 +194,8 @@ async function traerRemotos() {
     const res = await fetch(`${API}/reportes`, { cache: "no-store" });
     if (!res.ok) return;
     const j = await res.json();
-    remotos = j.reportes || [];
+    await huellaLista;
+    remotos = (j.reportes || []).map(r => r.participante && r.participante === miHuella ? { ...r, participante } : r);
     localStorage.setItem("sc_remotos", JSON.stringify(remotos));
     recargar();
   } catch { /* sin señal: se usa la copia guardada */ }
@@ -604,11 +611,12 @@ function abrirImpacto() {
       <li><b>+${PUNTOS.resuelto}</b> cuando un problema que reportaste se resuelve</li>
       <li><b>+${PUNTOS.invitacion}</b> por cada vecino que invitas, cuando publica su primer reporte</li>
     </ul>
-    <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo y queda en este teléfono; no pedimos nombre ni correo. Hay un límite de validaciones por día.</p>
+    <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo; no pedimos nombre ni correo. Guarda tu código de respaldo para no perder tus puntos si cambias de teléfono. Hay un límite de validaciones por día.</p>
     <button class="btn-primario btn-compartir" id="iCompartir">Compartir mi logro</button>
     <div class="rangos">${RANGOS.map((x, k) => { const a = aliadoDe(x.rango)[0];
       return `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small>${a ? `<em class="apoyo">Con el apoyo de ${esc(a.nombre)}</em>` : ""}</div>`; }).join("")}</div>
     <div class="menu-lista">
+      <button id="iRespaldo">🔑 Guarda tus puntos <small>Código de respaldo para usarlos en otro teléfono</small></button>
       <button id="iInvitar">🤝 Invita a un vecino <small>+${PUNTOS.invitacion} pts cuando publique su primer reporte</small></button>
       <button id="iBeneficios">🎁 Beneficios por rango</button>
       <button id="iComunidad">🏆 Retos del mes y municipalidades</button>
@@ -618,6 +626,7 @@ function abrirImpacto() {
   m.querySelector("#iCerrar").onclick = cerrarHoja;
   m.querySelector("#iCompartir").onclick = () => compartirLogro();
   m.querySelector("#iInvitar").onclick = invitar;
+  m.querySelector("#iRespaldo").onclick = respaldo;
   m.querySelector("#iBeneficios").onclick = abrirBeneficios;
   m.querySelector("#iComunidad").onclick = abrirComunidad;
   traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
@@ -758,6 +767,42 @@ function abrirBeneficios() {
   m.querySelector("#bCerrar").onclick = cerrarHoja;
   m.querySelector("#bAtras").onclick = abrirImpacto;
   m.querySelector("#bCredencial").onclick = credencial;
+}
+/* ---------- Código de respaldo: el identificador anónimo, para recuperar puntos en otro teléfono ---------- */
+const formatoCodigo = id => "SC-" + id.replace(/-/g, "").toUpperCase().match(/.{1,4}/g).join("-");
+const leerCodigo = t => {
+  const limpio = String(t || "").trim().replace(/^SC-?/i, "").replace(/[\s-]/g, "").toLowerCase();
+  if (/^[0-9a-f]{32}$/.test(limpio)) return limpio.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return /^[0-9a-z]{6,64}$/.test(limpio) ? limpio : null;
+};
+function respaldo() {
+  const codigo = formatoCodigo(participante);
+  const m = modal(`<h2>🔑 Tu código de respaldo</h2>
+    <p>Con este código recuperas tus puntos y tu rango en otro teléfono o navegador. Guárdalo en tus notas o tómale captura. <b>No lo compartas</b>: quien lo tenga puede usar tus puntos.</p>
+    <div class="codigo-respaldo" id="rCodigo">${esc(codigo)}</div>
+    <div class="acciones">
+      <button class="btn-primario" id="rCopiar">Copiar código</button>
+      <details class="recuperar"><summary>Tengo un código de otro teléfono</summary>
+        <input id="rEntrada" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SC-XXXX-XXXX-…">
+        <button class="btn-sec" id="rUsar">Recuperar mis puntos</button>
+        <small>Este teléfono pasará a usar ese código. Los reportes guardados aquí se quedan aquí.</small>
+      </details>
+      <button class="btn-sec" id="rCerrar">Cerrar</button>
+    </div>`);
+  m.querySelector("#rCerrar").onclick = cerrarModal;
+  m.querySelector("#rCopiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(codigo); toast("Código copiado: guárdalo en un lugar seguro"); }
+    catch { const r = document.createRange(); r.selectNodeContents(m.querySelector("#rCodigo")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selecciona y copia el código"); }
+  };
+  m.querySelector("#rUsar").onclick = () => {
+    const id = leerCodigo(m.querySelector("#rEntrada").value);
+    if (!id) return toast("Ese código no es válido. Revísalo e intenta de nuevo");
+    if (id === participante) return toast("Ese ya es el código de este teléfono");
+    localStorage.setItem("sc_participante_anterior", participante);
+    localStorage.setItem("sc_participante", id);
+    ["sc_impacto", "sc_invitado_ok"].forEach(k => localStorage.removeItem(k));
+    toast("Listo: recuperando tus puntos…"); setTimeout(() => location.reload(), 900);
+  };
 }
 async function credencial() {
   if (!API || !navigator.onLine) return toast("La credencial necesita conexión");

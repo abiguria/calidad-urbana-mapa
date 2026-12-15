@@ -60,8 +60,19 @@ function aPublico(r) {
     foto_url: r.foto_publica ? `/api/fotos/${r.id}` : null,
     sigue: r.sigue, resuelto: r.resuelto, ultimaConfirmacion: r.ultimaConfirmacion,
     estado: resuelto ? "resuelto" : "activo",
-    participante: r.participante  // anónimo; permite saber cuáles son míos
+    // Huella del autor (SHA-256 recortado): el teléfono reconoce sus reportes sin exponer el identificador,
+    // que funciona como código de respaldo para recuperar puntos.
+    participante: r.huella
   };
+}
+async function huella(id) {
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id || "")));
+  return [...b.slice(0, 12)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function conHuellas(rows) {
+  const cache = new Map();
+  for (const r of rows) { if (!cache.has(r.participante)) cache.set(r.participante, await huella(r.participante)); r.huella = cache.get(r.participante); }
+  return rows;
 }
 function safeJson(s, d) { try { return JSON.parse(s) ?? d; } catch { return d; } }
 
@@ -76,7 +87,7 @@ async function listar(req, env) {
   const { results } = await env.DB.prepare(
     `${SELECT_PUBLICO} WHERE r.moderacion = 'aprobado' AND r.lat BETWEEN ?1 AND ?2 AND r.lon BETWEEN ?3 AND ?4
      GROUP BY r.id ORDER BY r.recibido DESC LIMIT 2000`).bind(s, n, w, e).all();
-  return json({ ok: true, reportes: results.map(aPublico) }, 200, { "cache-control": "public, max-age=30" });
+  return json({ ok: true, reportes: (await conHuellas(results)).map(aPublico) }, 200, { "cache-control": "public, max-age=30" });
 }
 
 async function crear(req, env) {
