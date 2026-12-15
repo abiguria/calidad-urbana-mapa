@@ -172,6 +172,8 @@ export default {
         && !p.startsWith("/api/") && (req.method === "GET" || req.method === "HEAD")) {
       return Response.redirect(`https://${dominio}${p}${url.search}`, 301);
     }
+    // Verificación de Google Search Console: se sirve tal cual, sin redirección a la ruta sin .html
+    if (p === "/googlefa64ab3285bbed6c.html") return new Response("google-site-verification: googlefa64ab3285bbed6c.html", { headers: { "content-type": "text/html; charset=utf-8" } });
     try {
       if (p === "/api/reportes" && req.method === "GET") return listar(req, env);
       if (p === "/api/reportes" && req.method === "POST") return crear(req, env);
