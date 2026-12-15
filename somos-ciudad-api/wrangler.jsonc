@@ -20,7 +20,7 @@
     { "pattern": "www.somosciudad.app", "custom_domain": true }
   ],
   "workers_dev": true,
-  "vars": { "LIMITE_POR_HORA": "40", "DOMINIO": "somosciudad.app", "REDIRIGIR_WORKERS_DEV": "no" }
+  "vars": { "LIMITE_POR_HORA": "40", "DOMINIO": "somosciudad.app", "REDIRIGIR_WORKERS_DEV": "si" }
   // Cambiar a "si" cuando https://somosciudad.app ya cargue, para mandar workers.dev al dominio.
   // Secreto: MOD_KEY (clave de moderación), se carga con `wrangler secret put MOD_KEY`
 }
