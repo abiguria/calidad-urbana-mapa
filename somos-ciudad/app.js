@@ -346,7 +346,7 @@ async function enviar(tipo) {
   if (tipo !== "problema") borrador.gravedad = null;
   const r = borrador; borrador = null;
   await db.guardar(r); cerrarHoja(); await recargar();
-  toast(navigator.onLine && API ? "¡Enviado! Se publica al revisarse" : "Guardado. Gracias por tu aporte", "Deshacer",
+  toast(navigator.onLine && API ? `¡Enviado! Al aprobarse suma +${PUNTOS.aprobado} puntos` : "Guardado. Gracias por tu aporte", "Deshacer",
     async () => { await db.borrar(r.id); await recargar(); toast("Reporte borrado"); }, 6000);
   sincronizar();
 }
@@ -394,15 +394,17 @@ async function validar(r, voto) {
   r[voto] = (r[voto] || 0) + 1; r.ultimaConfirmacion = new Date().toISOString();
   if (voto === "sigue") r.estado = "activo";
   else if ((r.resuelto >= 2 && r.resuelto > r.sigue) || r.participante === participante) r.estado = "resuelto";
+  const enSitio = pos && distancia(pos, r) <= RADIO_VALIDAR && r.participante !== participante;
   if (r.remoto || r.aprobado) {
-    colaVotos.push({ id: r.id, voto });
+    colaVotos.push({ id: r.id, voto, ...(pos ? { lat: pos.lat, lon: pos.lon } : {}) });
     const i = remotos.findIndex(x => x.id === r.id); if (i >= 0) remotos[i] = { ...remotos[i], sigue: r.sigue, resuelto: r.resuelto, estado: r.estado };
     localStorage.setItem("sc_remotos", JSON.stringify(remotos));
   }
   guardarVotos();
   if (!r.remoto) { const { remoto, aprobado, ...loc } = r; await db.guardar(loc); }
   cerrarHoja(); await recargar();
-  toast(voto === "sigue" ? "Gracias, confirmado que sigue ahí" : "Gracias, anotado como resuelto");
+  toast((voto === "sigue" ? "Gracias, confirmado que sigue ahí" : "Gracias, anotado como resuelto")
+    + (enSitio && (r.remoto || r.aprobado) ? ` · +${PUNTOS.validacion} puntos` : ""));
   sincronizar();
 }
 
@@ -439,14 +441,74 @@ async function sincronizar() {
     while (colaVotos.length) {
       const v = colaVotos[0];
       const res = await fetch(`${API}/reportes/${encodeURIComponent(v.id)}/confirmar`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, voto: v.voto }) });
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, voto: v.voto, lat: v.lat, lon: v.lon }) });
       if (res.status >= 500) break;
       colaVotos.shift(); guardarVotos();
     }
   } catch { /* sin señal: se reintenta al volver */ }
   sincronizando = false;
-  await traerRemotos(); recargar();
+  await traerRemotos(); recargar(); traerImpacto();
 }
+
+/* ---------- Tu impacto: rango de vecino (premia calidad, no cantidad) ---------- */
+const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5 };
+const RADIO_VALIDAR = 300;
+const RANGOS = [
+  { rango: "Observador", puntos: 0, ic: "👀", txt: "Empiezas a mirar tu ciudad con otros ojos." },
+  { rango: "Reportero", puntos: 50, ic: "📣", txt: "Tus reportes ya ayudan a que otros vean lo mismo." },
+  { rango: "Guardián", puntos: 200, ic: "🛡️", txt: "Cuidas tu zona: reportas y validas lo que ves." },
+  { rango: "Transformador", puntos: 600, ic: "🌱", txt: "Tus aportes ya cambiaron cosas en la ciudad." }];
+let impactoDatos = JSON.parse(localStorage.getItem("sc_impacto") || "null");
+function rangoDe(puntos) { let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1].puntos) i++; return i; }
+function pintarRango() {
+  const i = rangoDe(impactoDatos?.puntos || 0);
+  $("#rangoTxt").textContent = RANGOS[i].rango; $("#btnImpacto .rango-ic").textContent = RANGOS[i].ic;
+}
+async function traerImpacto() {
+  if (!API || !navigator.onLine) return;
+  try {
+    const res = await fetch(`${API}/impacto?participante=${encodeURIComponent(participante)}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const j = await res.json();
+    const antes = rangoDe(impactoDatos?.puntos || 0), ahora = rangoDe(j.puntos);
+    impactoDatos = j; localStorage.setItem("sc_impacto", JSON.stringify(j)); pintarRango();
+    if (ahora > antes && localStorage.getItem("sc_aviso")) toast(`${RANGOS[ahora].ic} ¡Subiste a ${RANGOS[ahora].rango}!`, "Ver", abrirImpacto, 6000);
+  } catch { /* sin señal */ }
+}
+function abrirImpacto() {
+  const j = impactoDatos || { puntos: 0, aprobados: 0, en_revision: 0, validaciones: 0, resueltos: 0 };
+  const i = rangoDe(j.puntos), r = RANGOS[i], sig = RANGOS[i + 1];
+  const avance = sig ? Math.min(100, Math.round((j.puntos - r.puntos) / (sig.puntos - r.puntos) * 100)) : 100;
+  const m = $("#menu");
+  m.innerHTML = `
+    <div class="hoja-cabeza"><span style="width:40px"></span><h2>Tu impacto</h2><button class="btn-cerrar" id="iCerrar">×</button></div>
+    <div class="rango-tarjeta">
+      <div class="rango-grande">${r.ic}</div>
+      <div><small>Tu rango de vecino</small><b>${r.rango}</b><span>${r.txt}</span></div>
+    </div>
+    <div class="rango-barra"><i style="width:${avance}%"></i></div>
+    <p class="rango-falta">${sig ? `<b>${j.puntos}</b> puntos · te faltan <b>${sig.puntos - j.puntos}</b> para <b>${sig.ic} ${sig.rango}</b>` : `<b>${j.puntos}</b> puntos · llegaste al rango más alto`}</p>
+    <div class="cifras cifras-4">
+      <div><b>${j.aprobados}</b>reportes publicados</div>
+      <div><b>${j.resueltos}</b>se resolvieron</div>
+      <div><b>${j.validaciones}</b>validaciones en sitio</div>
+      <div><b>${j.en_revision}</b>en revisión</div>
+    </div>
+    <h3 class="sub">Cómo se suman puntos</h3>
+    <ul class="reglas">
+      <li><b>+${PUNTOS.aprobado}</b> por cada reporte que se aprueba y se publica</li>
+      <li><b>+${PUNTOS.validacion}</b> por confirmar «sigue ahí» o «ya se resolvió» estando cerca (a menos de ${RADIO_VALIDAR} m) de un reporte de otra persona</li>
+      <li><b>+${PUNTOS.resuelto}</b> cuando un problema que reportaste se resuelve</li>
+    </ul>
+    <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo y queda en este teléfono; no pedimos nombre ni correo. Hay un límite de validaciones por día.</p>
+    <div class="rangos">${RANGOS.map((x, k) => `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small></div>`).join("")}</div>
+    ${API ? "" : `<p class="nota">Esta copia no está conectada al servidor: abre somosciudad.app para sumar puntos.</p>`}`;
+  $("#velo").hidden = false; m.hidden = false;
+  m.querySelector("#iCerrar").onclick = cerrarHoja;
+  traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
+}
+$("#btnImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
+pintarRango();
 
 /* ---------- Menú ---------- */
 $("#btnMenu").onclick = () => {
@@ -459,6 +521,7 @@ $("#btnMenu").onclick = () => {
       `<button data-tema="${id}" class="${tema === id ? "on" : ""}">${t}</button>`).join("")}</div>
     <div class="cifras"><div><b>${reportes.length}</b>reportes</div><div><b>${mios}</b>tuyos</div><div><b>${prob}</b>problemas activos</div></div>
     <div class="menu-lista">
+      <button id="mImpacto">🏅 Tu impacto y tu rango de vecino</button>
       <button id="mExportar">Descargar reportes (GeoJSON)</button>
       <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
@@ -478,6 +541,7 @@ $("#btnMenu").onclick = () => {
   m.querySelector("#mExportar").onclick = () => exportar(false);
   m.querySelector("#mExportarFotos").onclick = () => exportar(true);
   m.querySelector("#mAviso").onclick = () => { cerrarHoja(); avisoSeguridad(); };
+  m.querySelector("#mImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
   m.querySelector("#mDemo").onclick = async () => { await cargarDemo(); cerrarHoja(); };
   m.querySelector("#mBorrar").onclick = () => {
     const c = modal(`<h2>¿Borrar todo?</h2><p>Se borran los ${reportes.length} reportes guardados en este teléfono. No se puede deshacer.</p>

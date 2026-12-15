@@ -3,6 +3,7 @@
 //            POST /api/reportes                              → nuevo reporte (multipart: reporte JSON + foto)
 //            POST /api/reportes/:id/confirmar                → {participante, voto: sigue|resuelto}
 //            GET  /api/fotos/:id                             → foto, solo si fue aprobada
+//            GET  /api/impacto?participante=ID               → rango, puntos y cifras de «Tu impacto»
 // Moderación (Authorization: Bearer MOD_KEY):
 //            GET  /api/mod/pendientes
 //            GET  /api/mod/fotos/:id
@@ -112,16 +113,58 @@ async function crear(req, env) {
   return json({ ok: true, id: r.id, moderacion: "pendiente" }, 201);
 }
 
+// Validaciones: cuentan puntos solo si se hacen cerca del punto y sobre reportes de otras personas.
+const RADIO_VALIDAR = 300;          // metros
+const MAX_VALIDACIONES_DIA = 40;    // por participante, para que no se convierta en spam
+function metros(a, b) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
+  return 2 * R * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLon / 2) ** 2));
+}
 async function confirmar(req, env, id) {
   const b = await req.json().catch(() => null);
   if (!b || !ID.test(b.participante || "") || !VOTOS.has(b.voto)) return error("Voto inválido");
-  const r = await env.DB.prepare("SELECT id FROM reportes WHERE id = ? AND moderacion = 'aprobado'").bind(id).first();
+  const r = await env.DB.prepare("SELECT id, lat, lon, participante FROM reportes WHERE id = ? AND moderacion = 'aprobado'").bind(id).first();
   if (!r) return error("Reporte no encontrado", 404);
+  const desde = new Date(Date.now() - 86400000).toISOString();
+  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM confirmaciones WHERE participante = ? AND creado > ?").bind(b.participante, desde).first();
+  if (n >= MAX_VALIDACIONES_DIA) return error("Llegaste al límite de validaciones de hoy", 429);
+  const lat = Number(b.lat), lon = Number(b.lon);
+  const cerca = Number.isFinite(lat) && Number.isFinite(lon) && metros({ lat, lon }, r) <= RADIO_VALIDAR ? 1 : 0;
   await env.DB.prepare(
-    `INSERT INTO confirmaciones (reporte_id, participante, voto, creado) VALUES (?1, ?2, ?3, ?4)
-     ON CONFLICT (reporte_id, participante) DO UPDATE SET voto = excluded.voto, creado = excluded.creado`)
-    .bind(id, b.participante, b.voto, new Date().toISOString()).run();
-  return json({ ok: true });
+    `INSERT INTO confirmaciones (reporte_id, participante, voto, creado, cerca) VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT (reporte_id, participante) DO UPDATE SET voto = excluded.voto, creado = excluded.creado, cerca = MAX(cerca, excluded.cerca)`)
+    .bind(id, b.participante, b.voto, new Date().toISOString(), cerca).run();
+  const puntos = cerca && r.participante !== b.participante ? PUNTOS.validacion : 0;
+  return json({ ok: true, cerca: !!cerca, puntos });
+}
+
+// «Tu impacto»: se premia la calidad (reportes aprobados, validaciones en sitio, problemas resueltos), no la cantidad.
+const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5 };
+const RANGOS = [["Observador", 0], ["Reportero", 50], ["Guardián", 200], ["Transformador", 600]];
+async function impacto(req, env) {
+  const p = new URL(req.url).searchParams.get("participante") || "";
+  if (!ID.test(p)) return error("Participante inválido");
+  const mod = { pendiente: 0, aprobado: 0, rechazado: 0 };
+  const { results } = await env.DB.prepare("SELECT moderacion, COUNT(*) AS n FROM reportes WHERE participante = ? GROUP BY moderacion").bind(p).all();
+  for (const x of results) mod[x.moderacion] = x.n;
+  const { resueltos } = await env.DB.prepare(`
+    SELECT COUNT(*) AS resueltos FROM (
+      SELECT r.id,
+             SUM(c.voto = 'resuelto') AS res, SUM(c.voto = 'sigue') AS sig,
+             MAX(c.voto = 'resuelto' AND c.participante = r.participante) AS autor
+      FROM reportes r JOIN confirmaciones c ON c.reporte_id = r.id
+      WHERE r.participante = ?1 AND r.moderacion = 'aprobado' GROUP BY r.id)
+    WHERE autor = 1 OR (res >= 2 AND res > sig)`).bind(p).first();
+  const { validaciones } = await env.DB.prepare(`
+    SELECT COUNT(*) AS validaciones FROM confirmaciones c JOIN reportes r ON r.id = c.reporte_id
+    WHERE c.participante = ?1 AND r.participante <> ?1 AND c.cerca = 1`).bind(p).first();
+  const puntos = mod.aprobado * PUNTOS.aprobado + validaciones * PUNTOS.validacion + resueltos * PUNTOS.resuelto;
+  let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1][1]) i++;
+  const sig = RANGOS[i + 1];
+  return json({ ok: true, puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
+    desde: RANGOS[i][1], aprobados: mod.aprobado, en_revision: mod.pendiente, no_publicados: mod.rechazado,
+    validaciones, resueltos, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
 }
 
 async function foto(env, id, soloPublica) {
@@ -180,6 +223,7 @@ export default {
       let m;
       if ((m = p.match(/^\/api\/reportes\/([A-Za-z0-9_-]+)\/confirmar$/)) && req.method === "POST") return confirmar(req, env, m[1]);
       if ((m = p.match(/^\/api\/fotos\/([A-Za-z0-9_-]+)$/)) && req.method === "GET") return foto(env, m[1], true);
+      if (p === "/api/impacto" && req.method === "GET") return impacto(req, env);
       if (p.startsWith("/api/mod")) {
         if (!esModerador(req, env)) return error("No autorizado", 401);
         if (p === "/api/mod/pendientes") return pendientes(env);
