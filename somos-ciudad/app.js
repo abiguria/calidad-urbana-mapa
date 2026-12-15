@@ -533,10 +533,30 @@ function logoAlAnchoDelSlogan() {
   const ancho = Math.max(...[...r.getClientRects()].map(x => x.width), 0);
   if (ancho > 0) document.querySelectorAll(".bv-logo").forEach(i => { i.style.width = Math.round(ancho) + "px"; });
 }
+// Fondo de la bienvenida: presentación de fotos de la ciudad (se descargan una a una, solo mientras está abierta)
+function fondoBienvenida() {
+  const caja = $("#bvFondo"); if (!caja) return;
+  const fotos = [1, 2, 3, 4, 5, 6, 7].map(n => `fondos/ciudad-${n}.jpg`);
+  const ahorro = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ""));
+  let k = 0, capa = null;
+  const mostrar = () => {
+    if ($("#bienvenida").hidden) return;
+    const url = fotos[k % fotos.length], img = new Image();
+    img.onload = () => {
+      const nueva = document.createElement("i"); nueva.style.backgroundImage = `url("${url}")`; caja.appendChild(nueva);
+      requestAnimationFrame(() => nueva.classList.add("on"));
+      const vieja = capa; capa = nueva; if (vieja) setTimeout(() => vieja.remove(), 2000);
+      k++; if (!ahorro) setTimeout(mostrar, 6000);
+    };
+    img.src = url;
+  };
+  mostrar();
+}
 // Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
   bv.hidden = false; chk.checked = false; btn.disabled = true;
+  fondoBienvenida();
   logoAlAnchoDelSlogan(); (document.fonts?.ready || Promise.resolve()).then(logoAlAnchoDelSlogan);
   addEventListener("resize", logoAlAnchoDelSlogan);
   chk.onchange = () => { btn.disabled = !chk.checked; };
