@@ -1,7 +1,8 @@
 {
   "name": "SOMOS CIUDAD",
   "short_name": "SOMOS CIUDAD",
-  "description": "La Ciudad se Construye entre Todos. Una plataforma que transforma observaciones cotidianas en información urbana colectiva para entender, evaluar y mejorar nuestras ciudades.",
+  "description": "La Ciudad se Construye entre Todos. Mapa ciudadano de Guatemala para reportar baches, banquetas, transporte, parques y servicios públicos.",
+  "categories": ["navigation", "utilities", "social"],
   "lang": "es-GT",
   "start_url": "./",
   "scope": "./",

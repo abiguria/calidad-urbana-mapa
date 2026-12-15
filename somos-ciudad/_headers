@@ -1,8 +1,13 @@
 /*
-  X-Robots-Tag: noindex, nofollow, noarchive, noimageindex
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: geolocation=(self), camera=(self)
 
 /sw.js
   Cache-Control: no-cache
+
+/moderar.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/moderar
+  X-Robots-Tag: noindex, nofollow, noarchive
