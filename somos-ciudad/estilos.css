@@ -92,7 +92,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .chip-cerca .ic{width:28px;height:28px;border-radius:50%;flex:none;color:#fff}
 
 .velo{position:fixed;inset:0;z-index:600;background:#0006}
-.hoja{position:fixed;z-index:700;left:0;right:0;bottom:0;max-height:88vh;overflow:auto;background:var(--papel);color:var(--tinta);
+.hoja{position:fixed;z-index:700;left:0;right:0;bottom:0;max-height:88vh;max-height:calc(100dvh - var(--seg-top) - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--papel);color:var(--tinta);
   border-radius:20px 20px 0 0;padding:0 14px calc(var(--seg-bot) + 16px);box-shadow:0 -6px 24px #0003;
   animation:sube .18s ease-out}
 @keyframes sube{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
@@ -172,8 +172,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .cifras b{display:block;font-size:22px;color:var(--tinta)}
 .peligro{color:#e03131!important}
 
-.modal{position:fixed;inset:0;z-index:900;background:#000a;display:grid;place-items:center;padding:20px}
-.modal-caja{background:var(--papel);color:var(--tinta);border-radius:20px;padding:22px;max-width:420px;width:100%}
+.modal{position:fixed;inset:0;z-index:900;background:#000a;display:grid;place-items:center;padding:20px;overflow-y:auto;overscroll-behavior:contain}
+.modal-caja{background:var(--papel);color:var(--tinta);border-radius:20px;padding:22px;max-width:420px;width:100%;max-height:calc(100dvh - 40px);overflow-y:auto}
 .modal-caja h2{margin:0 0 8px;font-size:22px}
 .modal-caja p{margin:0 0 12px;line-height:1.45;color:var(--texto2)}
 .modal-caja .grande{font-size:44px;text-align:center;margin-bottom:4px}
@@ -301,3 +301,51 @@ h3.sub{font-size:15px;margin:16px 0 6px}
 .tarjeta-formatos button.on{background:var(--marca-naranja);color:#fff}
 .tarjeta-vista{display:grid;place-items:center;min-height:240px;max-height:52vh;background:#0B1F3B;border-radius:14px;overflow:hidden;color:#C9D3E0;font-size:14px}
 .tarjeta-vista img{display:block;max-width:100%;max-height:52vh;object-fit:contain}
+
+/* Comunidad, beneficios y credencial */
+.btn-atras{width:40px;height:40px;font-size:30px;line-height:1;color:var(--tinta)}
+.menu-lista button small{display:block;font-weight:500;color:var(--gris);font-size:12px;margin-top:2px}
+.rangos div em.apoyo{display:block;font-style:normal;font-size:10px;color:var(--gris);margin-top:4px;line-height:1.2}
+.reto{background:var(--fondo);border-radius:14px;padding:12px;font-size:14px}
+.reto .rango-barra{margin:8px 0 6px}
+.reto small{color:var(--gris)}
+.ranking{list-style:none;margin:0 0 8px;padding:0;counter-reset:r}
+.ranking li{counter-increment:r;display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--linea);font-size:14px}
+.ranking li::before{content:counter(r);width:24px;height:24px;border-radius:50%;background:var(--fondo);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.ranking li:nth-child(1)::before{background:#FFD400;color:#0B1F3B}
+.ranking li span{flex:1}
+.ranking li small{display:block;color:var(--gris);font-size:12px}
+.ranking li small.ins{color:var(--marca-naranja);font-weight:600}
+.ranking li b{font-size:18px;color:var(--marca-naranja)}
+.ranking li.yo{background:#FF7A0014;border-radius:10px}
+.beneficio{display:flex;gap:12px;padding:12px;border-radius:14px;background:var(--fondo);margin-bottom:8px;opacity:.6}
+.beneficio.abierto{opacity:1}
+.beneficio .b-ic{font-size:28px}
+.beneficio p{margin:6px 0 0;font-size:14px}
+.beneficio .proximo{color:var(--gris);font-style:italic;font-size:13px}
+.credencial{background:#0B1F3B;color:#F4EFE6;border-radius:18px;padding:22px 16px;text-align:center;display:grid;gap:6px;justify-items:center}
+.credencial img{width:160px}
+.cred-ic{font-size:56px;animation:latido 1.6s ease-in-out infinite}
+@keyframes latido{50%{transform:scale(1.12)}}
+.cred-rango{font-size:30px;font-weight:700;color:#FF7A00;font-family:var(--marca-fuente)}
+.cred-codigo{font-size:40px;font-weight:700;letter-spacing:.18em;background:#F4EFE6;color:#0B1F3B;border-radius:12px;padding:6px 16px;font-family:var(--marca-fuente)}
+.cred-reloj{font-size:14px;color:#FFD400;font-variant-numeric:tabular-nums}
+.credencial small{color:#C9D3E0;font-size:12px}
+/* Capa «Aliados»: discreta, debajo de los reportes */
+.mk-aliado{width:24px;height:24px;border-radius:50%;background:#F4EFE6;border:2px solid #FF7A00;display:grid;place-items:center;font-size:12px;opacity:.85;box-shadow:0 1px 3px #0004}
+.pop-aliado{display:grid;gap:3px;font-family:Outfit,system-ui,sans-serif;min-width:170px}
+.pop-aliado small{font-size:10px;letter-spacing:.12em;color:#FF7A00;font-weight:700}
+.pop-aliado span{font-size:12px;opacity:.75}
+.pop-aliado button{margin-top:6px;border:0;border-radius:10px;padding:7px;background:#0B1F3B;color:#fff;font:inherit;cursor:pointer}
+.beneficio .usos{margin:4px 0 6px;padding-left:18px;font-size:13px}
+.menu-lista .interruptor{display:flex;gap:10px;align-items:center;padding:12px 4px;font-size:15px;cursor:pointer}
+.menu-lista .interruptor input{width:20px;height:20px;accent-color:#FF7A00}
+/* Menú en celular: más compacto para que todas las opciones quepan y se pueda desplazar */
+@media (max-height:760px){
+  .menu-lista button,.menu-lista a{padding-top:10px;padding-bottom:10px}
+  .cifras b{font-size:20px}
+}
+.mas-opciones summary{cursor:pointer;padding:12px 4px;font-weight:600;color:var(--texto2);list-style:none}
+.mas-opciones summary::before{content:"▸ ";}
+.mas-opciones[open] summary::before{content:"▾ ";}
+.mas-opciones summary::-webkit-details-marker{display:none}

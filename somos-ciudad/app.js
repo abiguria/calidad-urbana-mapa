@@ -74,6 +74,25 @@ document.getElementById("btnTema").onclick = () => {
 OSCURO_MQ.addEventListener?.("change", aplicarTema);
 aplicarTema();
 const capa = L.layerGroup().addTo(mapa);
+/* Capa «Aliados»: pines discretos de comercios aliados, solo con zoom de barrio y apagable desde el menú. */
+const capaAliados = L.layerGroup();
+let verAliados = localStorage.getItem("sc_ver_aliados") !== "no";
+const ZOOM_ALIADOS = 14;
+function pintarAliados() {
+  capaAliados.clearLayers();
+  const on = verAliados && mapa.getZoom() >= ZOOM_ALIADOS;
+  if (!on) { capaAliados.remove(); return; }
+  (C.aliados || []).filter(a => Number.isFinite(a.lat) && Number.isFinite(a.lon)).forEach(a => {
+    const r = RANGOS.find(x => x.rango === a.rango);
+    capaAliados.addLayer(L.marker([a.lat, a.lon], { icon: L.divIcon({ html: `<div class="mk-aliado" title="Aliado">🎁</div>`,
+      className: "", iconSize: [24, 24], iconAnchor: [12, 12] }), zIndexOffset: -500, keyboard: false })
+      .bindPopup(`<div class="pop-aliado"><small>ALIADO</small><b>${esc(a.nombre)}</b>${esc(a.beneficio)}
+        <span>${r ? `${r.ic} Desde ${r.rango}` : ""}</span><button onclick="document.dispatchEvent(new Event('sc-beneficios'))">Ver beneficios</button></div>`));
+  });
+  capaAliados.addTo(mapa);
+}
+mapa.on("zoomend", () => pintarAliados());
+document.addEventListener("sc-beneficios", () => { mapa.closePopup(); abrirBeneficios(); });
 let reportes = [];
 const ejesVisibles = new Set(C.ejes.map(e => e.id));
 
@@ -447,18 +466,40 @@ async function sincronizar() {
     }
   } catch { /* sin señal: se reintenta al volver */ }
   sincronizando = false;
-  await traerRemotos(); recargar(); traerImpacto();
+  await traerRemotos(); recargar(); traerImpacto(); avisarInvitacion();
 }
 
+/* ---------- Invita a un vecino: llegar con ?i=CODIGO ---------- */
+(() => {
+  const u = new URL(location.href), c = (u.searchParams.get("i") || "").toUpperCase();
+  if (/^[A-Z2-9]{6}$/.test(c) && !localStorage.getItem("sc_invitado_ok")) localStorage.setItem("sc_invitado", c);
+  if (u.searchParams.has("i")) { u.searchParams.delete("i"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); }
+})();
+async function avisarInvitacion() {
+  const c = localStorage.getItem("sc_invitado");
+  if (!API || !c || localStorage.getItem("sc_invitado_ok") || !navigator.onLine) return;
+  try {
+    const r = await fetch(`${API}/invitado`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, codigo: c }) });
+    if (r.ok || r.status === 404 || r.status === 400) localStorage.setItem("sc_invitado_ok", "1");
+  } catch { }
+}
+avisarInvitacion();
+
 /* ---------- Tu impacto: rango de vecino (premia calidad, no cantidad) ---------- */
-const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5 };
+const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5, invitacion: 15 };
+const aliadoDe = rango => (C.aliados || []).filter(a => a.rango === rango);
 const RADIO_VALIDAR = 300;
 const RANGOS = [
-  { rango: "Observador", puntos: 0, ic: "👀", txt: "Empiezas a mirar tu ciudad con otros ojos." },
-  { rango: "Reportero", puntos: 50, ic: "📣", txt: "Tus reportes ya ayudan a que otros vean lo mismo." },
-  { rango: "Guardián", puntos: 200, ic: "🛡️", txt: "Cuidas tu zona: reportas y validas lo que ves." },
-  { rango: "Transformador", puntos: 600, ic: "🌱", txt: "Tus aportes ya cambiaron cosas en la ciudad." }];
+  { rango: "Observador", puntos: 0, ic: "👀", txt: "Empiezas a mirar tu ciudad con otros ojos.",
+    usos: ["Reportar y validar hasta 40 reportes al día", "Tu código para invitar vecinos"] },
+  { rango: "Reportero", puntos: 50, ic: "📣", txt: "Tus reportes ya ayudan a que otros vean lo mismo.",
+    usos: ["Tarjeta para compartir con tu insignia", "Credencial para beneficios de aliados"] },
+  { rango: "Guardián", puntos: 200, ic: "🛡️", txt: "Cuidas tu zona: reportas y validas lo que ves.",
+    usos: ["Hasta 60 validaciones al día"] },
+  { rango: "Transformador", puntos: 600, ic: "🌱", txt: "Tus aportes ya cambiaron cosas en la ciudad.",
+    usos: ["Hasta 100 validaciones al día", "Co-moderación de reportes (próximamente)"] }];
 let impactoDatos = JSON.parse(localStorage.getItem("sc_impacto") || "null");
+pintarAliados();
 function rangoDe(puntos) { let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1].puntos) i++; return i; }
 function pintarRango() {
   const i = rangoDe(impactoDatos?.puntos || 0);
@@ -496,20 +537,31 @@ function abrirImpacto() {
       <div><b>${j.resueltos}</b>se resolvieron</div>
       <div><b>${j.validaciones}</b>validaciones en sitio</div>
       <div><b>${j.en_revision}</b>en revisión</div>
+      ${j.invitados ? `<div><b>${j.invitados}</b>vecinos invitados</div>` : ""}
     </div>
     <h3 class="sub">Cómo se suman puntos</h3>
     <ul class="reglas">
       <li><b>+${PUNTOS.aprobado}</b> por cada reporte que se aprueba y se publica</li>
       <li><b>+${PUNTOS.validacion}</b> por confirmar «sigue ahí» o «ya se resolvió» estando cerca (a menos de ${RADIO_VALIDAR} m) de un reporte de otra persona</li>
       <li><b>+${PUNTOS.resuelto}</b> cuando un problema que reportaste se resuelve</li>
+      <li><b>+${PUNTOS.invitacion}</b> por cada vecino que invitas, cuando publica su primer reporte</li>
     </ul>
     <p class="nota">Cuentan los reportes aprobados, no los enviados: lo que vale es la calidad. Todo es anónimo y queda en este teléfono; no pedimos nombre ni correo. Hay un límite de validaciones por día.</p>
     <button class="btn-primario btn-compartir" id="iCompartir">Compartir mi logro</button>
-    <div class="rangos">${RANGOS.map((x, k) => `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small></div>`).join("")}</div>
+    <div class="rangos">${RANGOS.map((x, k) => { const a = aliadoDe(x.rango)[0];
+      return `<div class="${k === i ? "on" : k < i ? "hecho" : ""}"><span>${x.ic}</span><b>${x.rango}</b><small>${x.puntos} pts</small>${a ? `<em class="apoyo">Con el apoyo de ${esc(a.nombre)}</em>` : ""}</div>`; }).join("")}</div>
+    <div class="menu-lista">
+      <button id="iInvitar">🤝 Invita a un vecino <small>+${PUNTOS.invitacion} pts cuando publique su primer reporte</small></button>
+      <button id="iBeneficios">🎁 Beneficios por rango</button>
+      <button id="iComunidad">🏆 Retos del mes y municipalidades</button>
+    </div>
     ${API ? "" : `<p class="nota">Esta copia no está conectada al servidor: abre somosciudad.app para sumar puntos.</p>`}`;
-  $("#velo").hidden = false; m.hidden = false;
+  $("#toast").hidden = true; $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#iCerrar").onclick = cerrarHoja;
   m.querySelector("#iCompartir").onclick = () => compartirLogro();
+  m.querySelector("#iInvitar").onclick = invitar;
+  m.querySelector("#iBeneficios").onclick = abrirBeneficios;
+  m.querySelector("#iComunidad").onclick = abrirComunidad;
   traerImpacto().then(() => { if (!m.hidden && m.querySelector("#iCerrar") && impactoDatos && impactoDatos.puntos !== j.puntos) abrirImpacto(); });
 }
 /* ---------- Tarjeta para compartir el logro (se dibuja en el teléfono; sin mapa ni ubicación) ---------- */
@@ -546,6 +598,8 @@ async function dibujarTarjeta(formato, motivo) {
   g.font = F(500, 44); g.fillStyle = "#C9D3E0"; g.fillText("Soy", centro, y);
   y += 104 * k; g.font = F(700, 104); g.fillStyle = "#FF7A00"; g.fillText(r.rango, centro, y);
   y += 60 * k; g.font = F(500, 40); g.fillStyle = "#C9D3E0"; g.fillText("en SOMOS CIUDAD™", centro, y);
+  const apoyo = aliadoDe(r.rango)[0];
+  if (apoyo) { y += 46 * k; g.font = F(400, 30); g.fillStyle = "#C9D3E0"; g.fillText(`Insignia con el apoyo de ${apoyo.nombre}`, centro, y); }
   // Frase del logro
   y += hist ? 150 : 90;
   const frase = motivo === "resuelto" ? "Se resolvió un problema que reporté en mi ciudad"
@@ -612,6 +666,102 @@ async function compartirLogro(motivo) {
   pintar();
 }
 
+/* ---------- Invitar ---------- */
+async function invitar() {
+  if (!API) return toast("Abre somosciudad.app para invitar");
+  try {
+    const j = await (await fetch(`${API}/codigo?participante=${encodeURIComponent(participante)}`)).json();
+    const url = `https://somosciudad.app/?i=${j.codigo}`;
+    const texto = "Te invito a SOMOS CIUDAD: reporta baches, banquetas, transporte y parques en tres toques. La Ciudad se Construye entre Todos.";
+    if (navigator.share) { try { await navigator.share({ title: "SOMOS CIUDAD", text: texto, url }); return; } catch { return; } }
+    await navigator.clipboard?.writeText(`${texto} ${url}`).catch(() => {});
+    toast(`Enlace copiado: ${url}`, null, null, 7000);
+  } catch { toast("Sin conexión: intenta de nuevo con señal"); }
+}
+
+/* ---------- Beneficios de aliados y credencial de rango ---------- */
+function abrirBeneficios() {
+  const i = rangoDe(impactoDatos?.puntos || 0), al = C.aliados || [];
+  const m = $("#menu");
+  m.innerHTML = `
+    <div class="hoja-cabeza"><button class="btn-atras" id="bAtras">‹</button><h2>Beneficios</h2><button class="btn-cerrar" id="bCerrar">×</button></div>
+    <p class="nota" style="text-align:left">Cada rango desbloquea beneficios en la app y con comercios aliados que premian a quienes cuidan la ciudad. Para canjearlo, muestra tu credencial de rango en caja: es anónima y dura 10 minutos.</p>
+    ${RANGOS.map((x, k) => { const lista = al.filter(a => a.rango === x.rango);
+      return `<div class="beneficio ${k <= i ? "abierto" : ""}"><span class="b-ic">${x.ic}</span><div><b>${x.rango}</b> <small>${x.puntos} pts</small>
+        <ul class="usos">${x.usos.map(u => `<li>${esc(u)}</li>`).join("")}</ul>
+        ${lista.length ? lista.map(a => `<p><b>${esc(a.beneficio)}</b><br><small>Con el apoyo de ${a.web ? `<a href="${esc(a.web)}" target="_blank" rel="noopener">${esc(a.nombre)}</a>` : esc(a.nombre)}${a.zona ? ` · ${esc(a.zona)}` : ""}</small></p>`).join("")
+          : `<p class="proximo">Próximamente: buscando aliado para esta insignia</p>`}</div></div>`; }).join("")}
+    <div class="acciones" style="display:grid;gap:8px;margin:14px 0">
+      <button class="btn-primario" id="bCredencial">Mostrar mi credencial de rango</button>
+      <a class="btn-sec" style="text-align:center;text-decoration:none;color:inherit" href="mailto:info@syntropy.earth?subject=Quiero%20ser%20aliado%20de%20SOMOS%20CIUDAD">¿Tienes un comercio? Hazte aliado</a>
+    </div>
+    <p class="nota">¿Eres comercio aliado? Verifica credenciales en <a href="verificar.html">somosciudad.app/verificar.html</a>.</p>`;
+  $("#toast").hidden = true; $("#velo").hidden = false; m.hidden = false;
+  m.querySelector("#bCerrar").onclick = cerrarHoja;
+  m.querySelector("#bAtras").onclick = abrirImpacto;
+  m.querySelector("#bCredencial").onclick = credencial;
+}
+async function credencial() {
+  if (!API || !navigator.onLine) return toast("La credencial necesita conexión");
+  let j;
+  try { j = await (await fetch(`${API}/credencial`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante }) })).json(); }
+  catch { return toast("Sin conexión: intenta de nuevo"); }
+  if (!j.ok) return toast("No se pudo crear la credencial");
+  const r = RANGOS.find(x => x.rango === j.rango) || RANGOS[0];
+  const m = modal(`<div class="credencial">
+      <img src="marca/logo-oscuro.png" alt="SOMOS CIUDAD">
+      <div class="cred-ic">${r.ic}</div>
+      <div class="cred-rango">${esc(j.rango)}</div>
+      <div class="cred-codigo">${esc(j.codigo)}</div>
+      <div class="cred-reloj" id="cReloj"></div>
+      <small>El comercio la verifica en somosciudad.app/verificar.html</small>
+    </div>
+    <div class="acciones"><button class="btn-sec" id="cCerrar">Cerrar</button></div>`);
+  const fin = Date.parse(j.expira);
+  const tic = () => { const s = Math.max(0, Math.round((fin - Date.now()) / 1000)); const e = m.querySelector("#cReloj"); if (!e) return clearInterval(t);
+    e.textContent = s ? `${new Date().toLocaleTimeString("es-GT")} · vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Vencida: genera otra"; };
+  const t = setInterval(tic, 1000); tic();
+  m.querySelector("#cCerrar").onclick = () => { clearInterval(t); cerrarModal(); };
+}
+
+/* ---------- Comunidad: reto del mes, ranking de municipios y municipalidades que responden ---------- */
+async function abrirComunidad() {
+  const m = $("#menu");
+  m.innerHTML = `<div class="hoja-cabeza"><button class="btn-atras" id="cAtras">‹</button><h2>Retos y municipalidades</h2><button class="btn-cerrar" id="cCerrar2">×</button></div><p class="nota">Cargando…</p>`;
+  $("#toast").hidden = true; $("#velo").hidden = false; m.hidden = false;
+  m.querySelector("#cCerrar2").onclick = cerrarHoja; m.querySelector("#cAtras").onclick = abrirImpacto;
+  if (!API || !navigator.onLine) { m.querySelector(".nota").textContent = "Necesitas conexión para ver los retos."; return; }
+  try {
+    const c = pos || { lat: mapa.getCenter().lat, lon: mapa.getCenter().lng };
+    const mun = (await (await fetch(`${API}/municipio?lat=${c.lat}&lon=${c.lon}`)).json()).municipio;
+    const [ret, mus] = await Promise.all([
+      fetch(`${API}/retos?municipio=${encodeURIComponent(mun?.id || "")}`).then(r => r.json()),
+      fetch(`${API}/municipalidades`).then(r => r.json())]);
+    if (m.hidden) return;
+    const r = ret.reto, ins = Object.fromEntries((mus.insignias || []).map(x => [x.id, x]));
+    const pct = r ? Math.min(100, Math.round(r.reportes / r.meta * 100)) : 0;
+    m.innerHTML = `
+      <div class="hoja-cabeza"><button class="btn-atras" id="cAtras">‹</button><h2>Retos y municipalidades</h2><button class="btn-cerrar" id="cCerrar2">×</button></div>
+      <h3 class="sub">Reto de ${esc(ret.mes)}${r ? ` · ${esc(r.nombre)}` : ""}</h3>
+      ${r ? `<div class="reto"><b>${r.reportes} de ${r.meta}</b> reportes publicados este mes${r.puesto ? ` · puesto ${r.puesto}` : ""}
+        <div class="rango-barra"><i style="width:${pct}%"></i></div>
+        <small>Meta colectiva: entre todos los vecinos de ${esc(r.nombre)}, ${esc(r.departamento)}.</small></div>`
+        : `<p class="nota" style="text-align:left">Activa tu ubicación para ver el reto de tu municipio.</p>`}
+      <h3 class="sub">Municipios más activos del mes</h3>
+      ${ret.ranking.length ? `<ol class="ranking">${ret.ranking.map(x => `<li class="${x.id === r?.id ? "yo" : ""}"><span>${esc(x.nombre)} <small>${esc(x.departamento)}</small></span><b>${x.reportes}</b></li>`).join("")}</ol>`
+        : `<p class="nota" style="text-align:left">Todavía no hay reportes este mes. ¡Sé el primero!</p>`}
+      <h3 class="sub">Municipalidades que responden</h3>
+      <p class="nota" style="text-align:left">Ganan puntos cuando la ciudadanía valida que un problema se resolvió: ${mus.reglas.map(x => `+${x.puntos} si fue en ${x.dias} días o menos`).join(", ")}. Después, 0.</p>
+      ${mus.municipalidades.length ? `<ol class="ranking muni">${mus.municipalidades.slice(0, 15).map(x => `<li>
+          <span>${esc(x.nombre)} <small>${esc(x.departamento)} · ${x.atendidos} de ${x.problemas} atendidos${x.dias_mediana != null ? ` · ${x.dias_mediana} días (mediana)` : ""}</small>
+          ${x.insignias.length ? `<small class="ins">${x.insignias.map(k => `${ins[k]?.ic} ${esc(ins[k]?.txt)}`).join(" · ")}</small>` : ""}</span><b>${x.puntos}</b></li>`).join("")}</ol>`
+        : `<p class="nota" style="text-align:left">Aún no hay problemas resueltos.</p>`}
+      <h3 class="sub">Insignias municipales</h3>
+      <ul class="reglas">${(mus.insignias || []).map(x => `<li>${x.ic} <b>${esc(x.txt)}</b>: ${esc(x.regla)}</li>`).join("")}</ul>`;
+    m.querySelector("#cCerrar2").onclick = cerrarHoja; m.querySelector("#cAtras").onclick = abrirImpacto;
+  } catch { if (!m.hidden) m.querySelector(".nota") && (m.querySelector(".nota").textContent = "No se pudo cargar. Intenta de nuevo."); }
+}
+
 $("#btnImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
 pintarRango();
 
@@ -627,16 +777,23 @@ $("#btnMenu").onclick = () => {
     <div class="cifras"><div><b>${reportes.length}</b>reportes</div><div><b>${mios}</b>tuyos</div><div><b>${prob}</b>problemas activos</div></div>
     <div class="menu-lista">
       <button id="mImpacto">🏅 Tu impacto y tu rango de vecino</button>
-      <button id="mExportar">Descargar reportes (GeoJSON)</button>
-      <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
+      <button id="mComunidad">🏆 Retos del mes y municipalidades</button>
+      <button id="mBeneficios">🎁 Beneficios por rango</button>
+      <label class="interruptor"><input type="checkbox" id="mVerAliados" ${verAliados ? "checked" : ""}> Mostrar comercios aliados en el mapa</label>
       <button id="mAviso">Cómo reportar y regla de seguridad</button>
       <a href="aviso.html">Aviso legal y términos de uso</a>
-      <button id="mDemo">Cargar 13 reportes de ejemplo cerca de mí</button>
-      <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
+      <details class="mas-opciones"><summary>Más opciones: descargar datos, ejemplos, borrar</summary>
+        <div class="menu-lista">
+          <button id="mExportar">Descargar reportes (GeoJSON)</button>
+          <button id="mExportarFotos">Descargar reportes con fotos (GeoJSON)</button>
+          <button id="mDemo">Cargar 13 reportes de ejemplo cerca de mí</button>
+          <button class="peligro" id="mBorrar">Borrar todos los reportes de este teléfono</button>
+        </div>
+      </details>
     </div>
     <p class="nota">SOMOS CIUDAD™ es una marca de Syntropy, S.A. Prototipo v${C.version}. ${API ? "Conectado al servidor. Tus reportes se publican para todos después de revisarse." : "Versión sin servidor: los reportes se guardan solo en este teléfono."}<br>
     Plataforma de uso libre. La información la aportan los usuarios y puede tener errores u omisiones.<br>Íconos: Maki y Temaki (CC0). Mapa © OpenStreetMap.</p>`;
-  $("#velo").hidden = false; m.hidden = false;
+  $("#toast").hidden = true; $("#velo").hidden = false; m.hidden = false;
   m.querySelector("#mCerrar").onclick = cerrarHoja;
   m.querySelector("#mTemas").onclick = ev => {
     const b = ev.target.closest("[data-tema]"); if (!b) return;
@@ -647,6 +804,9 @@ $("#btnMenu").onclick = () => {
   m.querySelector("#mExportarFotos").onclick = () => exportar(true);
   m.querySelector("#mAviso").onclick = () => { cerrarHoja(); avisoSeguridad(); };
   m.querySelector("#mImpacto").onclick = () => { cerrarHoja(); abrirImpacto(); };
+  m.querySelector("#mComunidad").onclick = () => { cerrarHoja(); abrirComunidad(); };
+  m.querySelector("#mBeneficios").onclick = () => { cerrarHoja(); abrirBeneficios(); };
+  m.querySelector("#mVerAliados").onchange = ev => { verAliados = ev.target.checked; localStorage.setItem("sc_ver_aliados", verAliados ? "si" : "no"); pintarAliados(); };
   m.querySelector("#mDemo").onclick = async () => { await cargarDemo(); cerrarHoja(); };
   m.querySelector("#mBorrar").onclick = () => {
     const c = modal(`<h2>¿Borrar todo?</h2><p>Se borran los ${reportes.length} reportes guardados en este teléfono. No se puede deshacer.</p>

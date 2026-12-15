@@ -4,10 +4,19 @@
 //            POST /api/reportes/:id/confirmar                → {participante, voto: sigue|resuelto}
 //            GET  /api/fotos/:id                             → foto, solo si fue aprobada
 //            GET  /api/impacto?participante=ID               → rango, puntos y cifras de «Tu impacto»
+//            GET  /api/municipio?lat=&lon=                   → municipio de un punto
+//            GET  /api/retos?municipio=ID                    → reto del mes y ranking de municipios
+//            GET  /api/municipalidades                       → puntos e insignias de municipalidades (prontitud)
+//            GET  /api/codigo?participante=ID                → código para invitar vecinos
+//            POST /api/invitado  {participante, codigo}      → registra quién te invitó (una vez)
+//            POST /api/credencial {participante}             → credencial de rango de 10 min para canjear beneficios
+//            GET  /api/credencial/:codigo                    → el comercio verifica la credencial
 // Moderación (Authorization: Bearer MOD_KEY):
 //            GET  /api/mod/pendientes
 //            GET  /api/mod/fotos/:id
 //            POST /api/mod/:id   {accion: aprobar | aprobar_sin_foto | rechazar}
+
+import { MUNICIPIOS } from "./municipios.js";
 
 const TIPOS = new Set(["problema", "funciona", "propuesta"]);
 const VOTOS = new Set(["sigue", "resuelto"]);
@@ -81,6 +90,7 @@ async function crear(req, env) {
   if (!ID.test(r.id || "") || !ID.test(r.participante || "")) return error("Identificador inválido");
   if (!(lat >= BBOX_GT.sur && lat <= BBOX_GT.norte && lon >= BBOX_GT.oeste && lon <= BBOX_GT.este)) return error("Ubicación fuera de Guatemala");
   if (!SLUG.test(r.eje || "") || !SLUG.test(r.categoria || "") || !TIPOS.has(r.tipo)) return error("Categoría inválida");
+  const municipio = municipioDe(lat, lon)?.id || null;
   const gravedad = r.tipo === "problema" && [1, 2, 3].includes(r.gravedad) ? r.gravedad : null;
   const afecta = Array.isArray(r.afecta) ? r.afecta.filter(a => SLUG.test(a)).slice(0, 6) : [];
   const comentario = String(r.comentario || "").slice(0, 280);
@@ -106,16 +116,17 @@ async function crear(req, env) {
 
   await env.DB.prepare(
     `INSERT INTO reportes (id, creado, recibido, participante, version, lat, lon, precision_m, ubicacion, eje, categoria, tipo,
-       gravedad, afecta, comentario, foto_key, ip_hash) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)`)
+       gravedad, afecta, comentario, foto_key, ip_hash, municipio) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)`)
     .bind(r.id, creado, new Date().toISOString(), r.participante, String(r.version || "").slice(0, 12), lat, lon,
       Number.isFinite(r.precision) ? Math.round(r.precision) : null, r.ubicacion === "manual" ? "manual" : "gps",
-      r.eje, r.categoria, r.tipo, gravedad, JSON.stringify(afecta), comentario, fotoKey, ip).run();
+      r.eje, r.categoria, r.tipo, gravedad, JSON.stringify(afecta), comentario, fotoKey, ip, municipio).run();
   return json({ ok: true, id: r.id, moderacion: "pendiente" }, 201);
 }
 
 // Validaciones: cuentan puntos solo si se hacen cerca del punto y sobre reportes de otras personas.
 const RADIO_VALIDAR = 300;          // metros
-const MAX_VALIDACIONES_DIA = 40;    // por participante, para que no se convierta en spam
+// Límite diario de validaciones por participante (anti-spam). Subir de rango lo amplía: es un beneficio de uso.
+const VALIDACIONES_POR_RANGO = { "Observador": 40, "Reportero": 40, "Guardián": 60, "Transformador": 100 };
 function metros(a, b) {
   const R = 6371000, r = x => x * Math.PI / 180;
   const dLat = r(b.lat - a.lat), dLon = r(b.lon - a.lon);
@@ -128,7 +139,8 @@ async function confirmar(req, env, id) {
   if (!r) return error("Reporte no encontrado", 404);
   const desde = new Date(Date.now() - 86400000).toISOString();
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM confirmaciones WHERE participante = ? AND creado > ?").bind(b.participante, desde).first();
-  if (n >= MAX_VALIDACIONES_DIA) return error("Llegaste al límite de validaciones de hoy", 429);
+  const max = n >= 40 ? (VALIDACIONES_POR_RANGO[(await rangoDe(env, b.participante))?.rango] || 40) : 40;
+  if (n >= max) return error(`Llegaste al límite de ${max} validaciones de hoy`, 429);
   const lat = Number(b.lat), lon = Number(b.lon);
   const cerca = Number.isFinite(lat) && Number.isFinite(lon) && metros({ lat, lon }, r) <= RADIO_VALIDAR ? 1 : 0;
   await env.DB.prepare(
@@ -140,7 +152,8 @@ async function confirmar(req, env, id) {
 }
 
 // «Tu impacto»: se premia la calidad (reportes aprobados, validaciones en sitio, problemas resueltos), no la cantidad.
-const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5 };
+const PUNTOS = { aprobado: 10, validacion: 2, resuelto: 5, invitacion: 15 };
+const MAX_INVITACIONES = 20;   // invitaciones que suman puntos por persona
 const RANGOS = [["Observador", 0], ["Reportero", 50], ["Guardián", 200], ["Transformador", 600]];
 async function impacto(req, env) {
   const p = new URL(req.url).searchParams.get("participante") || "";
@@ -159,12 +172,16 @@ async function impacto(req, env) {
   const { validaciones } = await env.DB.prepare(`
     SELECT COUNT(*) AS validaciones FROM confirmaciones c JOIN reportes r ON r.id = c.reporte_id
     WHERE c.participante = ?1 AND r.participante <> ?1 AND c.cerca = 1`).bind(p).first();
-  const puntos = mod.aprobado * PUNTOS.aprobado + validaciones * PUNTOS.validacion + resueltos * PUNTOS.resuelto;
+  const { invitados } = await env.DB.prepare(`
+    SELECT COUNT(*) AS invitados FROM invitados i
+    WHERE i.invitador = ?1 AND EXISTS (SELECT 1 FROM reportes r WHERE r.participante = i.participante AND r.moderacion = 'aprobado')`).bind(p).first();
+  const invitacionesValidas = Math.min(invitados, MAX_INVITACIONES);
+  const puntos = mod.aprobado * PUNTOS.aprobado + validaciones * PUNTOS.validacion + resueltos * PUNTOS.resuelto + invitacionesValidas * PUNTOS.invitacion;
   let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1][1]) i++;
   const sig = RANGOS[i + 1];
   return json({ ok: true, puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
     desde: RANGOS[i][1], aprobados: mod.aprobado, en_revision: mod.pendiente, no_publicados: mod.rechazado,
-    validaciones, resueltos, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
+    validaciones, resueltos, invitados: invitacionesValidas, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
 }
 
 async function foto(env, id, soloPublica) {
@@ -204,6 +221,147 @@ async function moderar(req, env, id) {
   return json({ ok: true });
 }
 
+/* ---------- Municipios (geoBoundaries ADM2) ---------- */
+function dentro(lon, lat, anillo) {
+  let c = false;
+  for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+    const [xi, yi] = anillo[i], [xj, yj] = anillo[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function municipioDe(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  for (const m of MUNICIPIOS) {
+    const [w, s, e, n] = m.b;
+    if (lon < w || lon > e || lat < s || lat > n) continue;
+    if (m.p.some(a => dentro(lon, lat, a))) return m;
+  }
+  return null;
+}
+const MUN = Object.fromEntries(MUNICIPIOS.map(m => [m.id, m]));
+const nombreMun = id => MUN[id] ? { id, nombre: MUN[id].n, departamento: MUN[id].d } : null;
+// Reportes viejos sin municipio: se completan poco a poco
+async function completarMunicipios(env) {
+  const { results } = await env.DB.prepare("SELECT id, lat, lon FROM reportes WHERE municipio IS NULL LIMIT 300").all();
+  if (!results.length) return;
+  await env.DB.batch(results.map(r => env.DB.prepare("UPDATE reportes SET municipio = ? WHERE id = ?").bind(municipioDe(r.lat, r.lon)?.id || "fuera", r.id)));
+}
+function municipio(req) {
+  const u = new URL(req.url);
+  const m = municipioDe(Number(u.searchParams.get("lat")), Number(u.searchParams.get("lon")));
+  return json({ ok: true, municipio: m ? nombreMun(m.id) : null }, 200, { "cache-control": "public, max-age=86400" });
+}
+
+/* ---------- Retos del mes por municipio ---------- */
+async function retos(req, env) {
+  await completarMunicipios(env);
+  const id = new URL(req.url).searchParams.get("municipio") || "";
+  const hoy = new Date(), desde = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)).toISOString();
+  const meta = Number(env.META_RETO_MES || 100);
+  const { results } = await env.DB.prepare(`
+    SELECT municipio, COUNT(*) AS n FROM reportes
+    WHERE moderacion = 'aprobado' AND recibido >= ?1 AND municipio IS NOT NULL AND municipio <> 'fuera'
+    GROUP BY municipio ORDER BY n DESC`).bind(desde).all();
+  const ranking = results.slice(0, 10).map((r, i) => ({ puesto: i + 1, ...nombreMun(r.municipio), reportes: r.n }));
+  const mio = results.find(r => r.municipio === id);
+  const mes = hoy.toLocaleDateString("es-GT", { month: "long", timeZone: "America/Guatemala" });
+  return json({ ok: true, mes, meta, reto: MUN[id] ? { ...nombreMun(id), reportes: mio?.n || 0, meta,
+    puesto: mio ? results.indexOf(mio) + 1 : null } : null, ranking }, 200, { "cache-control": "public, max-age=60" });
+}
+
+/* ---------- Municipalidades: puntos por prontitud de respuesta ---------- */
+// Un problema cuenta como atendido cuando la ciudadanía lo valida como resuelto. Se premia la rapidez.
+const PUNTOS_MUNI = [[7, 10], [30, 5], [90, 2]];   // [días máximos, puntos]; después de 90 días: 0
+const INSIGNIAS_MUNI = [
+  { id: "escucha", txt: "Municipalidad que escucha", ic: "👂", regla: "10 problemas atendidos" },
+  { id: "rapida", txt: "Respuesta rápida", ic: "⚡", regla: "5 atendidos con mediana de 7 días o menos" },
+  { id: "aldia", txt: "Al día", ic: "✅", regla: "70 % de los problemas atendidos (mínimo 10)" }];
+async function municipalidades(env) {
+  await completarMunicipios(env);
+  const { results } = await env.DB.prepare(`
+    SELECT r.municipio, r.moderado,
+           (SELECT MAX(c.creado) FROM confirmaciones c WHERE c.reporte_id = r.id AND c.voto = 'resuelto') AS resuelto_en,
+           (SELECT SUM(c.voto = 'resuelto') FROM confirmaciones c WHERE c.reporte_id = r.id) AS res,
+           (SELECT SUM(c.voto = 'sigue') FROM confirmaciones c WHERE c.reporte_id = r.id) AS sig,
+           (SELECT MAX(c.voto = 'resuelto' AND c.participante = r.participante) FROM confirmaciones c WHERE c.reporte_id = r.id) AS autor
+    FROM reportes r WHERE r.moderacion = 'aprobado' AND r.tipo = 'problema' AND r.municipio IS NOT NULL AND r.municipio <> 'fuera'`).all();
+  const por = {};
+  for (const r of results) {
+    const m = por[r.municipio] ||= { problemas: 0, atendidos: 0, puntos: 0, dias: [] };
+    m.problemas++;
+    const resuelto = r.autor === 1 || (r.res >= 2 && r.res > (r.sig || 0));
+    if (!resuelto || !r.resuelto_en || !r.moderado) continue;
+    const dias = Math.max(0, (Date.parse(r.resuelto_en) - Date.parse(r.moderado)) / 86400000);
+    m.atendidos++; m.dias.push(dias);
+    m.puntos += (PUNTOS_MUNI.find(([max]) => dias <= max) || [0, 0])[1];
+  }
+  const lista = Object.entries(por).map(([id, m]) => {
+    const d = m.dias.sort((a, b) => a - b), mediana = d.length ? d[Math.floor((d.length - 1) / 2)] : null;
+    const insignias = [];
+    if (m.atendidos >= 10) insignias.push("escucha");
+    if (m.atendidos >= 5 && mediana != null && mediana <= 7) insignias.push("rapida");
+    if (m.problemas >= 10 && m.atendidos / m.problemas >= 0.7) insignias.push("aldia");
+    return { ...nombreMun(id), puntos: m.puntos, problemas: m.problemas, atendidos: m.atendidos,
+      pendientes: m.problemas - m.atendidos, dias_mediana: mediana == null ? null : Math.round(mediana * 10) / 10, insignias };
+  }).sort((a, b) => b.puntos - a.puntos || b.atendidos - a.atendidos).slice(0, 50);
+  return json({ ok: true, reglas: PUNTOS_MUNI.map(([dias, puntos]) => ({ dias, puntos })), insignias: INSIGNIAS_MUNI, municipalidades: lista },
+    200, { "cache-control": "public, max-age=120" });
+}
+
+/* ---------- Invita a un vecino ---------- */
+const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // sin 0/O ni 1/I para dictarlo fácil
+const codigoAzar = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => ALFABETO[b % ALFABETO.length]).join("");
+async function miCodigo(req, env) {
+  const p = new URL(req.url).searchParams.get("participante") || "";
+  if (!ID.test(p)) return error("Participante inválido");
+  let r = await env.DB.prepare("SELECT codigo FROM codigos WHERE participante = ?").bind(p).first();
+  if (!r) {
+    for (let i = 0; i < 5 && !r; i++) {
+      const codigo = codigoAzar(6);
+      const ok = await env.DB.prepare("INSERT OR IGNORE INTO codigos (codigo, participante, creado) VALUES (?, ?, ?)").bind(codigo, p, new Date().toISOString()).run();
+      if (ok.meta.changes) r = { codigo };
+    }
+  }
+  return r ? json({ ok: true, codigo: r.codigo }) : error("Intenta de nuevo", 500);
+}
+async function registrarInvitado(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "") || !/^[A-Z2-9]{6}$/.test(b.codigo || "")) return error("Datos inválidos");
+  const c = await env.DB.prepare("SELECT participante FROM codigos WHERE codigo = ?").bind(b.codigo).first();
+  if (!c || c.participante === b.participante) return error("Código inválido", 404);
+  // Solo cuenta si quien llega es nuevo (todavía no tiene reportes) y solo una vez
+  const ya = await env.DB.prepare("SELECT 1 FROM reportes WHERE participante = ? LIMIT 1").bind(b.participante).first();
+  if (ya) return json({ ok: true, registrado: false });
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO invitados (participante, invitador, creado) VALUES (?, ?, ?)").bind(b.participante, c.participante, new Date().toISOString()).run();
+  return json({ ok: true, registrado: !!r.meta.changes });
+}
+
+/* ---------- Credencial de rango para canjear beneficios con aliados ---------- */
+async function rangoDe(env, p) {
+  const res = await impacto(new Request("https://x/api/impacto?participante=" + encodeURIComponent(p)), env);
+  return res.ok ? res.json() : null;
+}
+async function crearCredencial(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  const j = await rangoDe(env, b.participante);
+  if (!j) return error("No se pudo calcular el rango", 500);
+  const expira = new Date(Date.now() + 10 * 60000).toISOString();
+  await env.DB.prepare("DELETE FROM credenciales WHERE expira < ?").bind(new Date().toISOString()).run();
+  for (let i = 0; i < 5; i++) {
+    const codigo = codigoAzar(6);
+    const ok = await env.DB.prepare("INSERT OR IGNORE INTO credenciales (codigo, rango, nivel, expira) VALUES (?, ?, ?, ?)").bind(codigo, j.rango, j.nivel, expira).run();
+    if (ok.meta.changes) return json({ ok: true, codigo, rango: j.rango, nivel: j.nivel, expira });
+  }
+  return error("Intenta de nuevo", 500);
+}
+async function verCredencial(env, codigo) {
+  const c = await env.DB.prepare("SELECT rango, nivel, expira FROM credenciales WHERE codigo = ?").bind(codigo.toUpperCase()).first();
+  if (!c || c.expira < new Date().toISOString()) return json({ ok: true, valida: false });
+  return json({ ok: true, valida: true, rango: c.rango, nivel: c.nivel, expira: c.expira });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -224,6 +382,13 @@ export default {
       if ((m = p.match(/^\/api\/reportes\/([A-Za-z0-9_-]+)\/confirmar$/)) && req.method === "POST") return confirmar(req, env, m[1]);
       if ((m = p.match(/^\/api\/fotos\/([A-Za-z0-9_-]+)$/)) && req.method === "GET") return foto(env, m[1], true);
       if (p === "/api/impacto" && req.method === "GET") return impacto(req, env);
+      if (p === "/api/municipio" && req.method === "GET") return municipio(req);
+      if (p === "/api/retos" && req.method === "GET") return retos(req, env);
+      if (p === "/api/municipalidades" && req.method === "GET") return municipalidades(env);
+      if (p === "/api/codigo" && req.method === "GET") return miCodigo(req, env);
+      if (p === "/api/invitado" && req.method === "POST") return registrarInvitado(req, env);
+      if (p === "/api/credencial" && req.method === "POST") return crearCredencial(req, env);
+      if ((m = p.match(/^\/api\/credencial\/([A-Za-z2-9]{6})$/)) && req.method === "GET") return verCredencial(env, m[1]);
       if (p.startsWith("/api/mod")) {
         if (!esModerador(req, env)) return error("No autorizado", 401);
         if (p === "/api/mod/pendientes") return pendientes(env);
