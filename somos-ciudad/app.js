@@ -8,7 +8,7 @@
 const API = /github\.io$/.test(location.hostname) || location.protocol === "file:" ? null : "/api";
 const VELOCIDAD_VEHICULO = 6.9;      // m/s ≈ 25 km/h
 const RADIO_CERCA = 120;
-const AVISO_VERSION = "4";            // subir al cambiar el aviso legal: se vuelve a mostrar
+const AVISO_VERSION = "5";            // subir al cambiar el aviso legal: se vuelve a mostrar
 const PRECISION_MINIMA = 100;         // m; peor que esto, se pide fijar el punto a mano             // m para "¿sigue ahí?"
 const C = window.CATALOGO;
 const $ = s => document.querySelector(s);
@@ -768,6 +768,48 @@ function abrirBeneficios() {
   m.querySelector("#bAtras").onclick = abrirImpacto;
   m.querySelector("#bCredencial").onclick = credencial;
 }
+/* ---------- Verificación de celular por SMS (solo para canjear beneficios y recuperar la cuenta) ---------- */
+function verificarCelular(siguiente, texto) {
+  let tel = "";
+  const post = async (ruta, datos) => { try { return await (await fetch(`${API}/celular/${ruta}`, { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ participante, ...datos }) })).json(); } catch { return { ok: false, error: "Sin conexión" }; } };
+  const m = modal(`<h2>📱 Verifica tu celular</h2>
+    <p>${esc(texto)}</p>
+    <div class="cel-paso" id="vPaso1">
+      <label class="cel-campo"><span>+502</span><input id="vTel" inputmode="numeric" autocomplete="tel-national" maxlength="9" placeholder="5555 1234"></label>
+      <button class="btn-primario" id="vEnviar">Enviarme un código por SMS</button>
+    </div>
+    <div class="cel-paso" id="vPaso2" hidden>
+      <input id="vCodigo" class="cel-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Código">
+      <button class="btn-primario" id="vVerificar">Verificar</button>
+      <button class="btn-link" id="vOtro">Cambiar número o reenviar</button>
+    </div>
+    <div class="acciones"><button class="btn-sec" id="vCerrar">Cancelar</button></div>`);
+  m.querySelector("#vCerrar").onclick = cerrarModal;
+  m.querySelector("#vOtro").onclick = () => { m.querySelector("#vPaso2").hidden = true; m.querySelector("#vPaso1").hidden = false; };
+  m.querySelector("#vEnviar").onclick = async ev => {
+    tel = m.querySelector("#vTel").value.replace(/\D/g, "");
+    if (!/^[2-7]\d{7}$/.test(tel)) return toast("Escribe tu celular de 8 dígitos");
+    ev.target.disabled = true; const j = await post("enviar", { telefono: tel }); ev.target.disabled = false;
+    if (!j.ok) return toast(j.error || "No se pudo enviar el SMS");
+    m.querySelector("#vPaso1").hidden = true; m.querySelector("#vPaso2").hidden = false; m.querySelector("#vCodigo").focus();
+    toast("Te enviamos un código por SMS");
+  };
+  m.querySelector("#vVerificar").onclick = async ev => {
+    const codigo = m.querySelector("#vCodigo").value.replace(/\D/g, "");
+    if (codigo.length < 4) return toast("Escribe el código que te llegó");
+    ev.target.disabled = true; const j = await post("verificar", { telefono: tel, codigo }); ev.target.disabled = false;
+    if (!j.ok) return toast(j.error || "El código no coincide");
+    if (j.recuperar) {   // ese número ya tenía cuenta: este teléfono pasa a usarla
+      localStorage.setItem("sc_participante_anterior", participante); localStorage.setItem("sc_participante", j.recuperar);
+      ["sc_impacto", "sc_invitado_ok"].forEach(k => localStorage.removeItem(k));
+      toast("Ese número ya tenía cuenta: recuperando tus puntos…"); return setTimeout(() => location.reload(), 1200);
+    }
+    if (impactoDatos) { impactoDatos.celular = true; localStorage.setItem("sc_impacto", JSON.stringify(impactoDatos)); }
+    cerrarModal(); toast("✔ Celular verificado"); if (siguiente) siguiente();
+  };
+}
+
 /* ---------- Código de respaldo: el identificador anónimo, para recuperar puntos en otro teléfono ---------- */
 const formatoCodigo = id => "SC-" + id.replace(/-/g, "").toUpperCase().match(/.{1,4}/g).join("-");
 const leerCodigo = t => {
@@ -787,9 +829,12 @@ function respaldo() {
         <button class="btn-sec" id="rUsar">Recuperar mis puntos</button>
         <small>Este teléfono pasará a usar ese código. Los reportes guardados aquí se quedan aquí.</small>
       </details>
+      ${impactoDatos?.verificacion ? `<button class="btn-sec" id="rCelular">📱 ${impactoDatos.celular ? "Tu celular ya está verificado" : "Recuperar o asegurar con mi celular"}</button>` : ""}
       <button class="btn-sec" id="rCerrar">Cerrar</button>
     </div>`);
   m.querySelector("#rCerrar").onclick = cerrarModal;
+  m.querySelector("#rCelular")?.addEventListener("click", () => { if (impactoDatos.celular) return toast("Si cambias de teléfono, verifica el mismo número y recuperas tus puntos");
+    verificarCelular(null, "Verifica tu número una vez. Si cambias de teléfono, verificas el mismo número y recuperas tus puntos. Tu número no se publica; guardamos solo una huella cifrada."); });
   m.querySelector("#rCopiar").onclick = async () => {
     try { await navigator.clipboard.writeText(codigo); toast("Código copiado: guárdalo en un lugar seguro"); }
     catch { const r = document.createRange(); r.selectNodeContents(m.querySelector("#rCodigo")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selecciona y copia el código"); }
@@ -806,9 +851,12 @@ function respaldo() {
 }
 async function credencial() {
   if (!API || !navigator.onLine) return toast("La credencial necesita conexión");
+  if (impactoDatos?.verificacion && !impactoDatos.celular) return verificarCelular(credencial,
+    "Para canjear beneficios con aliados verificamos tu celular una sola vez. Así cada beneficio llega a una persona real. Tu número no se publica ni se comparte; guardamos solo una huella cifrada.");
   let j;
   try { j = await (await fetch(`${API}/credencial`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participante }) })).json(); }
   catch { return toast("Sin conexión: intenta de nuevo"); }
+  if (!j.ok && /celular/i.test(j.error || "")) { if (impactoDatos) impactoDatos.verificacion = true; return credencial(); }
   if (!j.ok) return toast("No se pudo crear la credencial");
   const r = RANGOS.find(x => x.rango === j.rango) || RANGOS[0];
   const m = modal(`<div class="credencial">

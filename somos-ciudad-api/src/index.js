@@ -9,6 +9,8 @@
 //            GET  /api/municipalidades                       → puntos e insignias de municipalidades (prontitud)
 //            GET  /api/codigo?participante=ID                → código para invitar vecinos
 //            POST /api/invitado  {participante, codigo}      → registra quién te invitó (una vez)
+//            POST /api/celular/enviar {participante, telefono}  → manda código por SMS (Twilio Verify)
+//            POST /api/celular/verificar {participante, telefono, codigo} → verifica; si el número ya era de otra cuenta, la recupera
 //            POST /api/credencial {participante}             → credencial de rango de 10 min para canjear beneficios
 //            GET  /api/credencial/:codigo                    → el comercio verifica la credencial
 // Moderación (Authorization: Bearer MOD_KEY):
@@ -190,7 +192,8 @@ async function impacto(req, env) {
   const puntos = mod.aprobado * PUNTOS.aprobado + validaciones * PUNTOS.validacion + resueltos * PUNTOS.resuelto + invitacionesValidas * PUNTOS.invitacion;
   let i = 0; while (i + 1 < RANGOS.length && puntos >= RANGOS[i + 1][1]) i++;
   const sig = RANGOS[i + 1];
-  return json({ ok: true, puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
+  const cel = await env.DB.prepare("SELECT 1 FROM celulares WHERE participante = ?").bind(p).first().catch(() => null);
+  return json({ ok: true, celular: !!cel, verificacion: smsActivo(env), puntos, rango: RANGOS[i][0], nivel: i + 1, siguiente: sig ? { rango: sig[0], puntos: sig[1] } : null,
     desde: RANGOS[i][1], aprobados: mod.aprobado, en_revision: mod.pendiente, no_publicados: mod.rechazado,
     validaciones, resueltos, invitados: invitacionesValidas, reglas: PUNTOS, rangos: RANGOS.map(([rango, puntos]) => ({ rango, puntos })) });
 }
@@ -348,6 +351,55 @@ async function registrarInvitado(req, env) {
   return json({ ok: true, registrado: !!r.meta.changes });
 }
 
+/* ---------- Verificación de celular (Twilio Verify) ----------
+   Reportar sigue siendo anónimo. El celular solo se pide para canjear beneficios con aliados (una persona = una cuenta)
+   y sirve para recuperar la cuenta en otro teléfono. Se guarda una huella HMAC del número, nunca el número. */
+const smsActivo = env => !!(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SID);
+function normalizarTel(t) {
+  const d = String(t || "").replace(/[^0-9+]/g, "");
+  const m = d.match(/^(?:\+?502)?([2-7][0-9]{7})$/);   // Guatemala: 8 dígitos
+  return m ? "+502" + m[1] : null;
+}
+async function huellaTel(env, tel) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.TEL_SALT || env.MOD_KEY || "somos-ciudad"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const b = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(tel)));
+  return [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function twilio(env, ruta, datos) {
+  const r = await fetch(`${env.TWILIO_API || "https://verify.twilio.com"}/v2/Services/${env.TWILIO_VERIFY_SID}/${ruta}`, {
+    method: "POST", body: new URLSearchParams(datos),
+    headers: { authorization: "Basic " + btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`), "content-type": "application/x-www-form-urlencoded" } });
+  return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+}
+async function enviarSms(req, env) {
+  if (!smsActivo(env)) return error("La verificación por celular aún no está activa", 503);
+  const b = await req.json().catch(() => null);
+  const tel = normalizarTel(b?.telefono);
+  if (!b || !ID.test(b.participante || "") || !tel) return error("Escribe un celular de Guatemala de 8 dígitos");
+  const h = await huellaTel(env, tel), hora = new Date(Date.now() - 3600000).toISOString(), dia = new Date(Date.now() - 86400000).toISOString();
+  const a = await env.DB.prepare("SELECT COUNT(*) AS n FROM envios_sms WHERE participante = ? AND creado > ?").bind(b.participante, hora).first();
+  const t = await env.DB.prepare("SELECT COUNT(*) AS n FROM envios_sms WHERE tel_huella = ? AND creado > ?").bind(h, dia).first();
+  if (a.n >= 3 || t.n >= 5) return error("Demasiados intentos. Prueba más tarde", 429);
+  const r = await twilio(env, "Verifications", { To: tel, Channel: "sms", Locale: "es" });
+  if (!r.ok) return error("No se pudo enviar el SMS. Revisa el número", 502);
+  await env.DB.prepare("INSERT INTO envios_sms (participante, tel_huella, creado) VALUES (?, ?, ?)").bind(b.participante, h, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+async function verificarSms(req, env) {
+  if (!smsActivo(env)) return error("La verificación por celular aún no está activa", 503);
+  const b = await req.json().catch(() => null);
+  const tel = normalizarTel(b?.telefono);
+  if (!b || !ID.test(b.participante || "") || !tel || !/^[0-9]{4,10}$/.test(b.codigo || "")) return error("Código inválido");
+  const r = await twilio(env, "VerificationCheck", { To: tel, Code: b.codigo });
+  if (!r.ok || r.j.status !== "approved") return error("El código no coincide o ya venció", 400);
+  const h = await huellaTel(env, tel);
+  const dueño = await env.DB.prepare("SELECT participante FROM celulares WHERE tel_huella = ?").bind(h).first();
+  if (dueño && dueño.participante !== b.participante) return json({ ok: true, recuperar: dueño.participante });  // ese número ya tenía cuenta: se recupera
+  await env.DB.prepare(`INSERT INTO celulares (participante, tel_huella, verificado) VALUES (?, ?, ?)
+    ON CONFLICT (participante) DO UPDATE SET tel_huella = excluded.tel_huella, verificado = excluded.verificado`).bind(b.participante, h, new Date().toISOString()).run();
+  return json({ ok: true, verificado: true });
+}
+
 /* ---------- Credencial de rango para canjear beneficios con aliados ---------- */
 async function rangoDe(env, p) {
   const res = await impacto(new Request("https://x/api/impacto?participante=" + encodeURIComponent(p)), env);
@@ -356,6 +408,10 @@ async function rangoDe(env, p) {
 async function crearCredencial(req, env) {
   const b = await req.json().catch(() => null);
   if (!b || !ID.test(b.participante || "")) return error("Participante inválido");
+  if (smsActivo(env)) {
+    const cel = await env.DB.prepare("SELECT 1 FROM celulares WHERE participante = ?").bind(b.participante).first();
+    if (!cel) return error("Verifica tu celular para canjear beneficios", 403);
+  }
   const j = await rangoDe(env, b.participante);
   if (!j) return error("No se pudo calcular el rango", 500);
   const expira = new Date(Date.now() + 10 * 60000).toISOString();
@@ -399,6 +455,8 @@ export default {
       if (p === "/api/codigo" && req.method === "GET") return miCodigo(req, env);
       if (p === "/api/invitado" && req.method === "POST") return registrarInvitado(req, env);
       if (p === "/api/credencial" && req.method === "POST") return crearCredencial(req, env);
+      if (p === "/api/celular/enviar" && req.method === "POST") return enviarSms(req, env);
+      if (p === "/api/celular/verificar" && req.method === "POST") return verificarSms(req, env);
       if ((m = p.match(/^\/api\/credencial\/([A-Za-z2-9]{6})$/)) && req.method === "GET") return verCredencial(env, m[1]);
       if (p.startsWith("/api/mod")) {
         if (!esModerador(req, env)) return error("No autorizado", 401);

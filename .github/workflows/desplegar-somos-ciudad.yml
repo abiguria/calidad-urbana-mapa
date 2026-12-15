@@ -1,5 +1,6 @@
 # Despliega SOMOS CIUDAD (app + API) en Cloudflare Workers con D1 y R2.
 # Secretos del repo: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, MOD_KEY (clave de moderación).
+# Opcionales (verificación por celular): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SID, TEL_SALT.
 name: Desplegar SOMOS CIUDAD
 on:
   push:
@@ -41,3 +42,13 @@ jobs:
         env: { MOD_KEY: "${{ secrets.MOD_KEY }}" }
         run: |
           if [ -n "$MOD_KEY" ]; then printf '%s' "$MOD_KEY" | npx wrangler secret put MOD_KEY; else echo "::warning::Sin MOD_KEY: la página de moderación no funcionará"; fi
+      - name: Verificación por celular (opcional, Twilio Verify)
+        env:
+          TWILIO_ACCOUNT_SID: "${{ secrets.TWILIO_ACCOUNT_SID }}"
+          TWILIO_AUTH_TOKEN: "${{ secrets.TWILIO_AUTH_TOKEN }}"
+          TWILIO_VERIFY_SID: "${{ secrets.TWILIO_VERIFY_SID }}"
+          TEL_SALT: "${{ secrets.TEL_SALT }}"
+        run: |
+          for v in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_VERIFY_SID TEL_SALT; do
+            if [ -n "${!v}" ]; then printf '%s' "${!v}" | npx wrangler secret put "$v"; else echo "::notice::Sin $v: la verificación por celular queda apagada"; fi
+          done
