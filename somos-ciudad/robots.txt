@@ -3,5 +3,7 @@ Allow: /
 Disallow: /moderar.html
 Disallow: /moderar
 Disallow: /api/
+Disallow: /verificar.html
+Disallow: /verificar
 
 Sitemap: https://somosciudad.app/sitemap.xml

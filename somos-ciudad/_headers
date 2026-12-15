@@ -11,3 +11,9 @@
 
 /moderar
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/verificar.html
+  X-Robots-Tag: noindex, nofollow
+
+/verificar
+  X-Robots-Tag: noindex, nofollow

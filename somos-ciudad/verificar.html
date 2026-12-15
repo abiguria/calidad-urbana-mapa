@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es-GT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SOMOS CIUDAD™ · Verificar credencial de rango</title>
+<link rel="icon" type="image/png" href="favicon-64.png">
+<style>
+  @font-face{font-family:Outfit;font-weight:400;font-display:swap;src:url(fonts/outfit-latin-400-normal.woff2) format("woff2")}
+  @font-face{font-family:Outfit;font-weight:700;font-display:swap;src:url(fonts/outfit-latin-700-normal.woff2) format("woff2")}
+  body{margin:0;min-height:100vh;background:#0B1F3B;color:#F4EFE6;font-family:Outfit,system-ui,sans-serif;display:grid;place-items:center;padding:24px;box-sizing:border-box}
+  main{width:100%;max-width:420px;text-align:center}
+  img{width:220px;margin-bottom:18px}
+  h1{font-size:22px;margin:0 0 6px}
+  p{color:#C9D3E0;line-height:1.45;margin:0 0 16px}
+  input{font:inherit;font-size:34px;font-weight:700;letter-spacing:.2em;text-align:center;text-transform:uppercase;width:100%;box-sizing:border-box;padding:12px;border-radius:14px;border:0;background:#F4EFE6;color:#0B1F3B}
+  button{font:inherit;font-weight:700;font-size:18px;width:100%;margin-top:12px;padding:14px;border:0;border-radius:14px;background:#FF7A00;color:#fff;cursor:pointer}
+  #res{margin-top:18px;padding:16px;border-radius:14px;font-size:18px;display:none}
+  #res.ok{display:block;background:#22C58B;color:#0B1F3B}
+  #res.no{display:block;background:#DB4A40;color:#fff}
+  small{display:block;color:#C9D3E0;margin-top:22px;font-size:13px}
+  a{color:#FF7A00}
+</style>
+</head>
+<body>
+<main>
+  <img src="marca/logo-oscuro.png" alt="SOMOS CIUDAD">
+  <h1>Verificar credencial de rango</h1>
+  <p>Para comercios aliados. Escribe el código de 6 letras que el cliente muestra en su teléfono. Cada código dura 10 minutos y no contiene datos personales.</p>
+  <form id="f"><input id="c" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC234" aria-label="Código"><button>Verificar</button></form>
+  <div id="res" role="status"></div>
+  <small>¿Quieres ser aliado? Escribe a <a href="mailto:info@syntropy.earth?subject=Quiero%20ser%20aliado%20de%20SOMOS%20CIUDAD">info@syntropy.earth</a></small>
+</main>
+<script>
+const NIVEL = { "Observador": "👀", "Reportero": "📣", "Guardián": "🛡️", "Transformador": "🌱" };
+document.getElementById("f").onsubmit = async e => {
+  e.preventDefault();
+  const c = document.getElementById("c").value.trim().toUpperCase(), res = document.getElementById("res");
+  res.className = ""; res.textContent = "";
+  if (!/^[A-Z2-9]{6}$/.test(c)) { res.className = "no"; res.textContent = "El código tiene 6 letras y números."; return; }
+  try {
+    const j = await (await fetch("/api/credencial/" + c, { cache: "no-store" })).json();
+    if (j.valida) { res.className = "ok"; res.innerHTML = `✔ Credencial válida<br><b style="font-size:26px">${NIVEL[j.rango] || ""} ${j.rango}</b><br><span style="font-size:14px">Vence a las ${new Date(j.expira).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" })}</span>`; }
+    else { res.className = "no"; res.textContent = "✖ Código vencido o inexistente."; }
+  } catch { res.className = "no"; res.textContent = "Sin conexión. Intenta de nuevo."; }
+};
+</script>
+</body>
+</html>

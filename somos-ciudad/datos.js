@@ -2,7 +2,7 @@
 // SOMOS CIUDAD: catálogo de ejes y categorías (versión 0.1 del prototipo).
 // Cada categoría: id, texto corto bajo el ícono, ícono (Maki "m-" o Temaki "t-"), etiqueta OSM cuando existe.
 window.CATALOGO = {
-  version: "0.3",
+  version: "0.8",
   ejes: [
     { id: "caminar", nombre: "Caminando", color: "#FF7A00", icono: "t-pedestrian", categorias: [
       { id: "banqueta", txt: "Banqueta mala o sin banqueta", ic: "t-pedestrian", osm: "sidewalk=no / smoothness=bad" },
@@ -80,5 +80,10 @@ window.CATALOGO = {
     { id: "ciclista", txt: "Ciclista" },
     { id: "bus", txt: "Usuario de bus" },
     { id: "ninos_mayores", txt: "Niños o adultos mayores" }
-  ]
+  ],
+  // Aliados: comercios que patrocinan una insignia de rango y dan un beneficio a quien la alcanza.
+  // Se muestran discretos debajo de la insignia («Con el apoyo de…»), en Beneficios y, si traen lat/lon,
+  // como pin pequeño en la capa «Aliados» del mapa (solo con zoom de barrio, apagable desde el menú). Nunca banners.
+  // Ejemplo: { rango: "Guardián", nombre: "Café de la esquina", beneficio: "10 % de descuento en bebidas", zona: "Zona 1", web: "https://…", lat: 14.6349, lon: -90.5069 }
+  aliados: []
 };
