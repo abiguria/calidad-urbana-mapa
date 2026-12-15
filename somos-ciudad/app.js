@@ -569,10 +569,8 @@ if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   };
 }
 if ("serviceWorker" in navigator) {
-  // Cuando se publica una versión nueva, el service worker toma el control y la página se recarga sola una vez.
-  const habiaControl = !!navigator.serviceWorker.controller;
-  let recargado = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (habiaControl && !recargado) { recargado = true; location.reload(); } });
+  // El service worker pide primero a la red, así que la página ya abre con la última versión.
+  // No se recarga sola al actualizarse (antes reiniciaba la bienvenida y las fotos de fondo a mitad de carga).
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
 }
 })();
