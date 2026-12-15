@@ -382,9 +382,9 @@ function pasoEnviar() {
     <div class="opcional">
       <h3>Opcional, antes de enviar</h3>
       ${borrador.foto ? `<div class="foto-elegida"><img src="${URL.createObjectURL(borrador.foto)}" alt="Foto elegida">
-        <div class="foto-acciones"><button class="pill" id="bFoto">📷 Otra foto</button><button class="pill" id="bGaleria">🖼️ Galería</button>
+        <div class="foto-acciones"><button class="pill" id="bFoto">📷 Otra foto</button><button class="pill" id="bGaleria">Galería</button>
         <button class="pill quitar" id="bQuitarFoto">✕ Quitar foto</button></div></div>`
-      : `<div class="fila-foto"><button class="btn-foto" id="bFoto">📷 Tomar foto</button><button class="btn-foto" id="bGaleria">🖼️ Galería</button></div>`}
+      : `<div class="fila-foto"><button class="btn-foto" id="bFoto">📷 Tomar foto</button><button class="btn-foto" id="bGaleria">Galería</button></div>`}
       <p class="nota-foto">Enfoca el elemento urbano. Evita caras, placas y datos de otras personas; si aparecen, la foto no se publica.</p>
       <h3>Si es problema, ¿qué tan grave?</h3>
       <div class="fila" id="fGrav">${C.gravedad.map(g =>
