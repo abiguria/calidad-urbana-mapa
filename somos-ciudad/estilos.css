@@ -255,8 +255,8 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 
 /* Fondo de la bienvenida: fotos de la ciudad en blanco y negro, tenues, que se van cruzando */
 .bv-fondo{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.bv-fondo i{position:absolute;inset:-4%;background:center/cover no-repeat;opacity:0;transition:opacity 1.8s ease;filter:grayscale(1) contrast(1.1)}
-.bv-fondo i.on{opacity:1;animation:acerca 9s ease-out forwards}
+.bv-fondo i{position:absolute;inset:-4%;background:center/cover no-repeat;opacity:0;filter:grayscale(1) contrast(1.1)}
+.bv-fondo i.on{animation:fundido 2.5s ease-in-out forwards,acerca 9s ease-out forwards}
 @keyframes acerca{from{transform:scale(1)}to{transform:scale(1.07)}}
 .bv-fondo::after{content:"";position:absolute;inset:0;
   background:linear-gradient(180deg,var(--bv-velo-a) 0%,var(--bv-velo-b) 45%,var(--bv-velo-a) 100%)}
@@ -265,4 +265,4 @@ h2,.bv-slogan,.btn-enviar,.btn-reportar{font-family:var(--marca-fuente)}
 .bienvenida .logo-claro{display:none!important}
 .bienvenida .logo-oscuro{display:block!important}
 .bienvenida>*:not(.bv-fondo){position:relative;z-index:1}
-@media (prefers-reduced-motion:reduce){.bv-fondo i.on{animation:none}}
+@media (prefers-reduced-motion:reduce){.bv-fondo i.on{animation:fundido 2.5s ease-in-out forwards}}
