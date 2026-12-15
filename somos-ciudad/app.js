@@ -1228,10 +1228,34 @@ function fondoBienvenida() {
   mostrar();
 }
 // Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
+// Antes, en la primera visita: el video explicativo (se puede saltar; no vuelve a cargarse después).
+const VIDEO_INTRO = "1";                // subir si se cambia el video y se quiere mostrar otra vez
+function introVideo(listo) {
+  const sec = $("#intro"), v = $("#introVideo"), son = $("#introSonido");
+  const ahorro = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ""));
+  if (localStorage.getItem("sc_video") === VIDEO_INTRO || ahorro || !navigator.onLine) return listo();
+  const vertical = innerHeight > innerWidth, f = vertical ? "9x16" : "16x9";
+  let fin = false;
+  const terminar = () => {
+    if (fin) return; fin = true;
+    localStorage.setItem("sc_video", VIDEO_INTRO);
+    v.pause(); listo();                   // la bienvenida aparece debajo mientras el video se desvanece
+    sec.classList.add("sale"); setTimeout(() => { sec.hidden = true; v.removeAttribute("src"); v.load(); }, 500);
+  };
+  sec.hidden = false;
+  v.poster = `video/portada-${f}.jpg`; v.src = `video/explicativo-${f}.mp4`; v.preload = "auto";
+  v.onended = terminar; v.onerror = terminar; $("#introSaltar").onclick = terminar;
+  // Los navegadores solo dejan arrancar solo en silencio: se ofrece activar la voz (y vuelve al inicio para no perder el relato)
+  const conSonido = () => { son.hidden = true; v.muted = false; v.currentTime = 0; v.play().catch(() => {}); };
+  son.onclick = conSonido; v.onclick = () => { if (v.muted) conSonido(); };
+  v.muted = false;
+  v.play().then(() => { son.hidden = true; }).catch(() => { v.muted = true; son.hidden = false; v.play().catch(() => { son.textContent = "▶ Ver video"; }); });
+  setTimeout(() => { if (!fin && v.readyState < 2) terminar(); }, 15000);   // sin señal suficiente: no se queda trabado
+}
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
   bv.hidden = false; chk.checked = false;
-  fondoBienvenida();
+  introVideo(fondoBienvenida);
   logoAlAnchoDelSlogan(); (document.fonts?.ready || Promise.resolve()).then(logoAlAnchoDelSlogan);
   addEventListener("resize", logoAlAnchoDelSlogan);
   const caja = chk.closest(".bv-acepto");
