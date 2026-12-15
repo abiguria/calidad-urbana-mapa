@@ -544,8 +544,8 @@ function fondoBienvenida() {
     const url = fotos[k % fotos.length], img = new Image();
     img.onload = () => {
       const nueva = document.createElement("i"); nueva.style.backgroundImage = `url("${url}")`; caja.appendChild(nueva);
-      requestAnimationFrame(() => nueva.classList.add("on"));
-      const vieja = capa; capa = nueva; if (vieja) setTimeout(() => vieja.remove(), 2000);
+      void nueva.offsetWidth; nueva.classList.add("on");
+      const vieja = capa; capa = nueva; if (vieja) setTimeout(() => vieja.remove(), 2800);
       k++; if (!ahorro) setTimeout(mostrar, 6000);
     };
     img.src = url;
