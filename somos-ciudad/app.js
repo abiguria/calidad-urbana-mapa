@@ -526,10 +526,19 @@ async function cargarDemo() {
 /* ---------- Arranque ---------- */
 estadoRed(); recargar().then(sincronizar);
 setInterval(() => navigator.onLine && sincronizar(), 120000);
+// El logo de la bienvenida mide lo mismo que la frase del slogan (su línea más ancha).
+function logoAlAnchoDelSlogan() {
+  const s = document.querySelector(".bv-slogan"); if (!s || !s.offsetParent) return;
+  const r = document.createRange(); r.selectNodeContents(s);
+  const ancho = Math.max(...[...r.getClientRects()].map(x => x.width), 0);
+  if (ancho > 0) document.querySelectorAll(".bv-logo").forEach(i => { i.style.width = Math.round(ancho) + "px"; });
+}
 // Primera vez: la bienvenida queda fija hasta que la persona acepta los términos y toca «Iniciar»; luego ve la regla de seguridad.
 if (localStorage.getItem("sc_aviso") !== AVISO_VERSION) {
   const bv = $("#bienvenida"), chk = $("#bvAcepto"), btn = $("#bvEntrar");
   bv.hidden = false; chk.checked = false; btn.disabled = true;
+  logoAlAnchoDelSlogan(); (document.fonts?.ready || Promise.resolve()).then(logoAlAnchoDelSlogan);
+  addEventListener("resize", logoAlAnchoDelSlogan);
   chk.onchange = () => { btn.disabled = !chk.checked; };
   btn.onclick = () => {
     if (!chk.checked) return;
