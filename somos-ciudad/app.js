@@ -104,7 +104,7 @@ async function cargarLimites() {
     try {
       const r = await fetch(url); if (!r.ok) continue;
       const gj = await r.json();
-      L.geoJSON(gj, { pane: "limites", interactive: false, attribution: clase === "zona" ? "Zonas © OpenStreetMap (ODbL)" : "Límites: geoBoundaries (CC BY 3.0 IGO)",
+      L.geoJSON(gj, { pane: "limites", interactive: false, attribution: clase === "zona" ? "Zonas: OSM" : "Límites: geoBoundaries",
         style: f => ({ className: `limite limite-${clase}${f.properties.tipo === "lago" ? " limite-lago" : ""}`, weight: clase === "zona" ? 1.2 : 1.8, fill: false }),
         onEachFeature: (f, capa) => { if (f.properties.tipo === "lago") return;
           L.tooltip({ permanent: true, direction: "center", className: `etiqueta-limite etiqueta-${clase}`, pane: "limites" })
