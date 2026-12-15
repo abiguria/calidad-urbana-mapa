@@ -381,7 +381,10 @@ function pasoEnviar() {
       `<button class="btn-enviar" data-tipo="${t.id}" style="--c:${t.color}"><span class="marca-tipo">${t.marca}</span>${esc(t.txt)}<small>Enviar</small></button>`).join("")}</div>
     <div class="opcional">
       <h3>Opcional, antes de enviar</h3>
-      <button class="btn-foto" id="bFoto">${borrador.foto ? `<img src="${URL.createObjectURL(borrador.foto)}" alt="">Cambiar foto` : "📷 Agregar foto"}</button>
+      ${borrador.foto ? `<div class="foto-elegida"><img src="${URL.createObjectURL(borrador.foto)}" alt="Foto elegida">
+        <div class="foto-acciones"><button class="pill" id="bFoto">📷 Otra foto</button><button class="pill" id="bGaleria">🖼️ Galería</button>
+        <button class="pill quitar" id="bQuitarFoto">✕ Quitar foto</button></div></div>`
+      : `<div class="fila-foto"><button class="btn-foto" id="bFoto">📷 Tomar foto</button><button class="btn-foto" id="bGaleria">🖼️ Galería</button></div>`}
       <p class="nota-foto">Enfoca el elemento urbano. Evita caras, placas y datos de otras personas; si aparecen, la foto no se publica.</p>
       <h3>Si es problema, ¿qué tan grave?</h3>
       <div class="fila" id="fGrav">${C.gravedad.map(g =>
@@ -402,13 +405,15 @@ function pasoEnviar() {
     const a = t.closest("[data-a]");
     if (a) { const id = a.dataset.a, i = borrador.afecta.indexOf(id); i < 0 ? borrador.afecta.push(id) : borrador.afecta.splice(i, 1); a.classList.toggle("on"); }
     if (t.closest("#bFoto")) $("#inputFoto").click();
+    if (t.closest("#bGaleria")) $("#inputGaleria").click();
+    if (t.closest("#bQuitarFoto")) { borrador.foto = null; pasoEnviar(); }
     if (t.closest("#bAjustar")) modoAjustar();
   };
   $("#iCom").oninput = ev => { if (borrador) borrador.comentario = ev.target.value; ev.target.classList.remove("falta"); };
 }
 
 /* Foto: se reduce a 1280 px JPEG y se descartan metadatos (EXIF) al pasar por canvas */
-$("#inputFoto").onchange = async ev => {
+$("#inputFoto").onchange = $("#inputGaleria").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f || !borrador) return;
   try { borrador.foto = await reducirFoto(f, 1280, .78); } catch { borrador.foto = f; }
   pasoEnviar();
